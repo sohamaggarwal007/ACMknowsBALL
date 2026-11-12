@@ -12,7 +12,6 @@ type LoadingProps = {
 export default function Loading({
   videoSrc = "/animations/snorlaxanimation.webm",
   fallbackSrc = "/snorlax-sleeping.gif",
-  onEnterGame,
 }: LoadingProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [videoReady, setVideoReady] = useState(false);
@@ -116,18 +115,6 @@ export default function Loading({
             videoReady ? "opacity-100" : "pointer-events-none opacity-0"
           }`}
         />
-      )}
-
-      {/* ENTER GAME BUTTON */}
-      {onEnterGame && (
-        <div className="absolute bottom-8 right-8 z-50 pointer-events-auto">
-          <button
-            onClick={onEnterGame}
-            className="bg-[#142e36] hover:bg-[#1e434f] text-[#f5edda] font-black px-6 py-3 border-4 border-[#273b39] shadow-[0_4px_0_#101d26] active:translate-y-1 transition-all cursor-pointer tracking-wider text-sm uppercase"
-          >
-            ENTER GAME ➔
-          </button>
-        </div>
       )}
     </main>
   );

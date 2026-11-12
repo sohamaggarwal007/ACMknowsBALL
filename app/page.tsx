@@ -54,7 +54,7 @@ export default function PokemonChampionDashboard() {
   }
 
   return (
-    <div className="relative min-h-screen w-full bg-[#030617] text-white ${gamingFont.className} select-none flex items-center justify-center p-0 sm:p-2 md:p-3 overflow-x-hidden">
+    <div className={`relative min-h-screen w-full bg-[#030617] text-white ${gamingFont.className} select-none flex items-center justify-center p-0 sm:p-2 md:p-3 overflow-x-hidden`}>
       {/* 
         Main Gaming Container: 
         Proportioned for wide gaming landscape displays (16:9 / 19.5:9), 
