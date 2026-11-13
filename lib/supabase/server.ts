@@ -1,5 +1,4 @@
 import {createServerClient} from "@supabase/ssr"
-import { collectSegmentData } from "next/dist/server/app-render/collect-segment-data";
 import { cookies } from "next/headers"
 
 export async function createClient(){

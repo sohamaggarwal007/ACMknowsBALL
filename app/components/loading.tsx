@@ -10,39 +10,27 @@ type LoadingProps = {
 };
 
 export default function Loading({
-  videoSrc = "/animations/snorlaxanimation.webm",
+  videoSrc = "/animations/snorlaxanimation.mp4",
   fallbackSrc = "/snorlax-sleeping.gif",
 }: LoadingProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [videoReady, setVideoReady] = useState(false);
+  const [videoError, setVideoError] = useState(false);
 
   useEffect(() => {
-    setVideoReady(false);
-
     const video = videoRef.current;
-    if (!video || !videoSrc) return;
+    if (!video) return;
 
-    let cancelled = false;
+    // Direct property assignments for browser autoplay policies
+    video.muted = true;
+    video.defaultMuted = true;
+    video.playsInline = true;
 
-    const startVideo = async () => {
-      try {
-        await video.play();
-      } catch (error) {
-        console.error("Video autoplay failed:", error);
-      }
-    };
+    video.play().catch((err) => {
+      console.warn("Video autoplay failed, browser will retry on interaction:", err);
+    });
+  }, []);
 
-    video.load();
-
-    if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
-      startVideo();
-    }
-
-    return () => {
-      cancelled = true;
-      video.pause();
-    };
-  }, [videoSrc]);
+  const showFallback = !videoSrc || videoError;
 
   return (
     <main className="
@@ -50,8 +38,8 @@ export default function Loading({
       flex h-dvh w-screen items-center justify-center
       overflow-hidden bg-[#79b75e]
     ">
-      {/* GIF FALLBACK */}
-      {!videoReady && (
+      {/* GIF FALLBACK (shown if video fails or cannot be played) */}
+      {showFallback && (
         <div className="
           absolute inset-0 z-10
           flex items-end justify-center
@@ -127,27 +115,22 @@ export default function Loading({
         </div>
       )}
 
-      {/* WEBM */}
-      {videoSrc && (
+      {/* VIDEO ANIMATION */}
+      {videoSrc && !videoError && (
         <video
           ref={videoRef}
-          key={videoSrc}
           aria-hidden="true"
           autoPlay
           muted
           loop
           playsInline
           preload="auto"
-          src={videoSrc}
-          onPlaying={() => setVideoReady(true)}
-          onError={() => setVideoReady(false)}
-          className={`
-            absolute inset-0 z-0
-            h-full w-full object-cover
-            transition-opacity duration-700
-            ${videoReady ? "opacity-100" : "pointer-events-none opacity-0"}
-          `}
-        />
+          onError={() => setVideoError(true)}
+          className="absolute inset-0 z-0 h-full w-full object-cover"
+        >
+          <source src="/animations/snorlaxanimation.mp4" type="video/mp4" />
+          <source src="/animations/snorlaxanimation.webm" type="video/webm" />
+        </video>
       )}
     </main>
   );
