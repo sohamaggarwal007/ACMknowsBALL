@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { useRouter } from "next/navigation";
 
 interface Trainer {
   id: string;
@@ -17,6 +18,8 @@ interface Trainer {
 export default function Dashboard() {
   const [trainer, setTrainer] = useState<Trainer | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const router = useRouter();
 
   useEffect(() => {
     const fetchTrainer = async () => {
@@ -80,8 +83,8 @@ export default function Dashboard() {
       icon: "⚔️",
     },
     {
-      title: "Gym Challenge",
-      description: "Defeat computer-controlled Gym Leaders.",
+      title: "Boss Battle",
+      description: "Defeat MewTo.",
       icon: "🏟️",
     },
     {
@@ -106,26 +109,40 @@ export default function Dashboard() {
       <div className="max-w-6xl mx-auto">
 
         {/* HEADER */}
-        <div className="flex flex-wrap justify-between items-center gap-4 mb-10">
+<div className="flex flex-wrap justify-between items-center gap-4 mb-10">
 
-          <div>
-            <h1 className="text-3xl md:text-4xl font-extrabold text-yellow-400">
-              Pokémon Battle Arena
-            </h1>
+  <div>
+    <h1 className="text-3xl md:text-4xl font-extrabold text-yellow-400">
+      Pokémon Battle Arena
+    </h1>
 
-            <p className="text-gray-300 mt-2">
-              Welcome back, {trainer.trainer_name}!
-            </p>
-          </div>
+    <p className="text-gray-300 mt-2">
+      Welcome back, {trainer.trainer_name}!
+    </p>
+  </div>
 
-          <div className="bg-[#203f49] border border-yellow-400 rounded-xl px-5 py-3">
-            <p className="text-sm text-gray-300">Poké Coins</p>
-            <p className="text-2xl font-bold text-yellow-400">
-              🪙 {trainer.coins}
-            </p>
-          </div>
+  <div className="flex items-center gap-4">
 
-        </div>
+    {/* POKÉ COINS */}
+    <div className="bg-[#203f49] border border-yellow-400 rounded-xl px-5 py-3">
+      <p className="text-sm text-gray-300">Poké Coins</p>
+
+      <p className="text-2xl font-bold text-yellow-400">
+        🪙 {trainer.coins}
+      </p>
+    </div>
+
+    {/* EXIT BUTTON */}
+    <button
+      onClick={() => router.push("/")}
+      className="bg-red-600 hover:bg-red-700 text-white font-bold px-5 py-3 rounded-xl transition-all"
+    >
+      ← Exit
+    </button>
+
+  </div>
+
+</div>
 
         {/* TRAINER STATISTICS */}
         <h2 className="text-2xl font-bold mb-5">

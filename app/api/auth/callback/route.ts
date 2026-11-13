@@ -10,10 +10,17 @@ export async function GET(request: Request) {
   const trainerName = requestUrl.searchParams.get("trainerName")?.trim();
 
   const redirectTo = (status: string) => {
-    const url = new URL("/", requestUrl.origin);
-    url.searchParams.set("status", status);
-    return NextResponse.redirect(url);
-  };
+  if (status === "welcome") {
+    return NextResponse.redirect(
+      new URL("/dashboard", requestUrl.origin)
+    );
+  }
+
+  const url = new URL("/", requestUrl.origin);
+  url.searchParams.set("status", status);
+
+  return NextResponse.redirect(url);
+};
 
   if (!code || !trainerName || !mode) {
     return redirectTo("auth-error");
@@ -77,7 +84,7 @@ export async function GET(request: Request) {
       return redirectTo("registration-error");
     }
 
-    return redirectTo("registered");
+    return redirectTo("welcome");
   }
 
   // EXISTING TRAINER LOGIN
