@@ -2,36 +2,53 @@
 "use client";
 
 import { useState } from "react";
+import { createClient } from "@/lib/supabase/client";
 
 interface ExistingTrainerProps {
-  onContinue: (trainerId: string) => void;
   onBack: () => void;
 }
 
-export default function ExistingTrainer({
-  onContinue,
-  onBack,
-}: ExistingTrainerProps) {
-  const [trainerId, setTrainerId] = useState("");
+export default function ExistingTrainer({ onBack }: ExistingTrainerProps) {
+  const [trainerName, setTrainerName] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleLogin = async (
+    e: React.FormEvent<HTMLFormElement>
+  ) => {
     e.preventDefault();
 
-    const id = trainerId.trim();
+    const name = trainerName.trim();
 
-    if (!id) return;
+    if (!name) return;
 
-    onContinue(id);
+    setLoading(true);
+    setError("");
+
+    const supabase = createClient();
+
+    const { error: authError } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo:
+          `${window.location.origin}/api/auth/callback` +
+          `?mode=existing&trainerName=${encodeURIComponent(name)}`,
+      },
+    });
+
+    if (authError) {
+      setError(authError.message);
+      setLoading(false);
+    }
   };
 
   return (
     <main className="min-h-dvh flex items-center justify-center bg-[#142e36] px-4">
-
       <div className="w-full max-w-xl">
 
         <button
           onClick={onBack}
-          className="text-gray-300 hover:text-yellow-400 mb-8"
+          className="text-gray-300 mb-8 hover:text-yellow-400"
         >
           ← Back
         </button>
@@ -39,7 +56,6 @@ export default function ExistingTrainer({
         <div className="bg-[#203f49] border border-[#42616b] rounded-2xl p-8 shadow-2xl">
 
           <div className="text-center mb-8">
-
             <div className="text-5xl mb-4">🎮</div>
 
             <h1 className="text-3xl font-extrabold text-yellow-400">
@@ -47,57 +63,41 @@ export default function ExistingTrainer({
             </h1>
 
             <p className="text-gray-300 mt-3">
-              Your Pokémon adventure is waiting for you.
+              Continue your previous Pokémon adventure.
             </p>
-
           </div>
 
-          <form onSubmit={handleSubmit}>
+          <form onSubmit={handleLogin}>
 
             <label className="block text-white font-semibold mb-3">
-              Enter Your Trainer ID
+              Enter Your Trainer Name
             </label>
 
             <input
               type="text"
-              value={trainerId}
-              onChange={(e) => setTrainerId(e.target.value)}
-              placeholder="Enter your Trainer ID"
+              value={trainerName}
+              onChange={(e) => setTrainerName(e.target.value)}
+              placeholder="Your registered Trainer Name"
               required
-              className="
-                w-full rounded-xl bg-[#142e36]
-                border border-[#42616b]
-                px-4 py-4 text-white
-                outline-none
-                focus:border-yellow-400
-                placeholder:text-gray-500
-              "
+              className="w-full rounded-xl bg-[#142e36] border border-[#42616b] px-4 py-4 text-white outline-none focus:border-yellow-400 placeholder:text-gray-500"
             />
+
+            {error && (
+              <p className="text-red-400 text-sm mt-3">{error}</p>
+            )}
 
             <button
               type="submit"
-              disabled={!trainerId.trim()}
-              className="
-                w-full mt-6 py-4 rounded-xl
-                bg-yellow-400 hover:bg-yellow-300
-                text-gray-900 font-bold text-lg
-                transition-all
-                disabled:opacity-50 disabled:cursor-not-allowed
-              "
+              disabled={loading || !trainerName.trim()}
+              className="w-full mt-6 py-4 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-gray-900 font-bold text-lg transition-all disabled:opacity-50"
             >
-              Continue Adventure →
+              {loading ? "Connecting..." : "Continue with Google"}
             </button>
 
           </form>
 
-          <p className="text-center text-gray-400 text-sm mt-6">
-            Enter the Trainer ID provided when you registered.
-          </p>
-
         </div>
-
       </div>
-
     </main>
   );
 }
