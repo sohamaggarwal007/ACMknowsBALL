@@ -1,32 +1,8 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import Image from "next/image";
-
-interface OwnedPokemon {
-  id: string;
-  species_id: string;
-  level: number;
-  current_hp: number;
-  max_hp: number;
-  attack: number;
-  defense: number;
-  is_released: boolean;
-}
-
-interface PokemonSpecies {
-  id: string;
-  name: string;
-  type: string;
-  image_url: string;
-}
-
-interface PokemonCardData extends OwnedPokemon {
-  species: PokemonSpecies;
-}
 
 interface Trainer {
   id: string;
@@ -37,20 +13,28 @@ export default function BattleArenaPage() {
   const router = useRouter();
 
   const [trainer, setTrainer] = useState<Trainer | null>(null);
-  const [pokemon, setPokemon] = useState<PokemonCardData[]>([]);
-  const [selected, setSelected] = useState<string[]>([]);
+  const [activeCount, setActiveCount] = useState(0);
+
   const [loading, setLoading] = useState(true);
+  const [joiningQueue, setJoiningQueue] = useState(false);
+
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  const canEnterArena = activeCount >= 3;
 
   useEffect(() => {
+    let cancelled = false;
+
     const fetchArenaData = async () => {
       const supabase = createClient();
 
       const {
         data: { user },
+        error: authError,
       } = await supabase.auth.getUser();
 
-      if (!user) {
+      if (authError || !user) {
         router.replace("/");
         return;
       }
@@ -63,316 +47,219 @@ export default function BattleArenaPage() {
           .single();
 
       if (trainerError || !trainerData) {
-        setError("Trainer profile not found.");
-        setLoading(false);
+        if (!cancelled) {
+          setError("Trainer profile not found.");
+          setLoading(false);
+        }
         return;
       }
 
-      setTrainer(trainerData);
-
-      const { data: ownedPokemon, error: ownedError } =
+      const { data: activePokemon, error: activeError } =
         await supabase
           .from("trainer_pokemon")
-          .select("*")
+          .select("id")
           .eq("trainer_id", trainerData.id)
-          .eq("is_released", false)
-          .order("created_at", { ascending: true });
+          .eq("is_selected", true)
+          .eq("is_released", false);
 
-      if (ownedError) {
-        setError(ownedError.message);
-        setLoading(false);
+      if (activeError) {
+        if (!cancelled) {
+          setError("Unable to load your active Pokémon.");
+          setLoading(false);
+        }
         return;
       }
 
-      if (!ownedPokemon || ownedPokemon.length === 0) {
-        setPokemon([]);
+      if (!cancelled) {
+        setTrainer(trainerData);
+        setActiveCount(activePokemon?.length ?? 0);
         setLoading(false);
-        return;
       }
-
-      const speciesIds = [
-        ...new Set(ownedPokemon.map((p) => p.species_id)),
-      ];
-
-      const { data: species, error: speciesError } =
-        await supabase
-          .from("pokemon_species")
-          .select("id, name, type, image_url")
-          .in("id", speciesIds);
-
-      if (speciesError) {
-        setError(speciesError.message);
-        setLoading(false);
-        return;
-      }
-
-      const speciesMap = new Map(
-        (species || []).map((item) => [item.id, item])
-      );
-
-      const combined = ownedPokemon
-        .map((item) => {
-          const speciesInfo = speciesMap.get(item.species_id);
-
-          if (!speciesInfo) return null;
-
-          return {
-            ...item,
-            species: speciesInfo,
-          };
-        })
-        .filter(
-          (item): item is PokemonCardData => item !== null
-        );
-
-      setPokemon(combined);
-      setLoading(false);
     };
 
     fetchArenaData();
+
+    return () => {
+      cancelled = true;
+    };
   }, [router]);
 
-  const togglePokemon = (pokemonId: string) => {
-    setSelected((current) => {
-      if (current.includes(pokemonId)) {
-        return current.filter((id) => id !== pokemonId);
+  const handleJoinQueue = async () => {
+    if (joiningQueue) return;
+
+    setError("");
+    setSuccess("");
+
+    if (!trainer || activeCount < 3) {
+      setError(
+        "You need at least 3 active Pokémon to enter the Battle Arena."
+      );
+      return;
+    }
+
+    setJoiningQueue(true);
+
+    try {
+      // The queue API must independently verify the trainer's
+      // active Pokémon count before creating a queue entry.
+      const response = await fetch("/api/battle/queue", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({}),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          result.error || "Unable to join the Battle Arena."
+        );
       }
 
-      if (current.length >= 3) {
-        return current;
-      }
-
-      return [...current, pokemonId];
-    });
-  };
-
-  const selectedPokemon = selected
-    .map((id) => pokemon.find((p) => p.id === id))
-    .filter((p): p is PokemonCardData => Boolean(p));
-
-  const startMatchmaking = () => {
-    if (selected.length !== 3) return;
-
-    // Matchmaking API will be connected in the next step.
-    alert("Your team is ready! Next, we will connect matchmaking.");
+      setSuccess(
+        result.message || "You have entered the Battle Arena queue!"
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong."
+      );
+    } finally {
+      setJoiningQueue(false);
+    }
   };
 
   if (loading) {
     return (
-      <main className="min-h-dvh flex items-center justify-center bg-[#142e36] text-yellow-400">
+      <main className="game-page flex min-h-dvh items-center justify-center text-yellow-400">
         Loading Battle Arena...
       </main>
     );
   }
 
   return (
-    <main className="min-h-dvh bg-[#142e36] text-white px-4 py-8">
-      <div className="max-w-7xl mx-auto">
+    <main className="game-page min-h-dvh px-4 py-10 text-white md:px-8">
+      <div className="mx-auto max-w-5xl">
 
-        <button
-          onClick={() => router.push("/dashboard")}
-          className="text-gray-300 hover:text-yellow-400 mb-8"
-        >
-          ← Back to Dashboard
-        </button>
+        <div className="mb-10 text-center">
+          <p className="mb-3 text-sm font-semibold uppercase tracking-[0.3em] text-yellow-400">
+            Pokémon Battle Zone
+          </p>
 
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-extrabold text-yellow-400">
-            BATTLE ARENA
+          <h1 className="text-4xl font-bold md:text-5xl">
+            Battle Arena
           </h1>
 
-          <p className="text-gray-300 mt-2">
-            Choose your three Pokémon and prepare for battle!
+          <p className="mt-3 text-gray-400">
+            Find another trainer and battle with your Pokémon team.
           </p>
         </div>
 
-        {error && (
-          <p className="text-red-400 text-center mb-6">
-            {error}
+        <div className="mb-8 rounded-2xl border border-white/10 bg-[#182638] p-6">
+          <h2 className="text-2xl font-bold">
+            Welcome, {trainer?.trainer_name}
+          </h2>
+
+          <p className="mt-2 text-gray-400">
+            You can carry up to 6 Pokémon. You will choose your
+            battle team after finding an opponent.
           </p>
+
+          <div className="mt-6 rounded-xl bg-[#101c2c] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm text-gray-400">
+                  Your Active Pokémon
+                </p>
+
+                <p className="mt-1 text-3xl font-bold text-yellow-400">
+                  {activeCount}/6
+                </p>
+              </div>
+
+              <div
+                className={`rounded-full px-4 py-2 text-sm font-bold ${
+                  canEnterArena
+                    ? "bg-green-500/10 text-green-400"
+                    : "bg-red-500/10 text-red-400"
+                }`}
+              >
+                {canEnterArena ? "Eligible" : "Not Eligible"}
+              </div>
+            </div>
+
+            <div className="mt-4 h-3 overflow-hidden rounded-full bg-gray-700">
+              <div
+                className="h-full rounded-full bg-yellow-400 transition-all"
+                style={{
+                  width: `${Math.min((activeCount / 6) * 100, 100)}%`,
+                }}
+              />
+            </div>
+
+            {canEnterArena ? (
+              <p className="mt-4 text-sm text-green-400">
+                You are eligible! You can enter the Battle Arena.
+              </p>
+            ) : (
+              <p className="mt-4 text-sm text-red-400">
+                You need at least 3 active Pokémon to enter.
+                Visit My Pokémon to select more.
+              </p>
+            )}
+          </div>
+        </div>
+
+        {error && (
+          <div className="mb-5 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-red-300">
+            {error}
+          </div>
         )}
 
-        <div className="bg-[#203f49] border border-[#42616b] rounded-3xl p-5 md:p-8">
-
-          {/* 2D BATTLE FIELD */}
-
-          <div className="relative bg-gradient-to-b from-[#6b9e83] to-[#315e4d] rounded-2xl min-h-[300px] md:min-h-[400px] overflow-hidden border-4 border-[#a5c58a]">
-
-            <div className="absolute inset-x-0 top-1/2 border-t-2 border-dashed border-white/30" />
-
-            <div className="absolute left-4 top-4 text-white font-bold">
-              {trainer?.trainer_name || "Your Trainer"}
-            </div>
-
-            <div className="absolute right-4 top-4 text-white font-bold">
-              OPPONENT
-            </div>
-
-            <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-4xl md:text-6xl font-black text-yellow-300 drop-shadow-lg">
-              VS
-            </div>
-
-            {/* YOUR SIDE */}
-
-            <div className="absolute left-4 md:left-12 bottom-5 flex flex-col items-center">
-              <div className="w-24 h-24 md:w-36 md:h-36 rounded-full bg-[#b7d5a3] border-4 border-[#e3edbd] flex items-center justify-center text-5xl">
-                🧢
-              </div>
-
-              <p className="font-bold text-white mt-2">
-                {trainer?.trainer_name}
-              </p>
-
-              <p className="text-xs text-white/80">
-                Your side
-              </p>
-            </div>
-
-            {/* OPPONENT SIDE */}
-
-            <div className="absolute right-4 md:right-12 top-16 md:top-20 flex flex-col items-center">
-              <div className="w-24 h-24 md:w-36 md:h-36 rounded-full bg-[#b7d5a3] border-4 border-[#e3edbd] flex items-center justify-center text-5xl">
-                🥷
-              </div>
-
-              <p className="font-bold text-white mt-2">
-                Opponent
-              </p>
-
-              <p className="text-xs text-white/80">
-                Waiting for trainer
-              </p>
-            </div>
-
-            {/* SELECTED POKEMON PREVIEW */}
-
-            <div className="absolute left-1/2 -translate-x-1/2 bottom-4 flex gap-2">
-              {[0, 1, 2].map((index) => {
-                const item = selectedPokemon[index];
-
-                return (
-                  <div
-                    key={index}
-                    className="w-16 h-16 md:w-20 md:h-20 bg-[#142e36]/90 rounded-xl border-2 border-yellow-400 flex items-center justify-center"
-                  >
-                    {item ? (
-                      <Image
-                        src={item.species.image_url}
-                        alt={item.species.name}
-                        width={64}
-                        height={64}
-                        unoptimized
-                        className="w-full h-full object-contain pixelated"
-                      />
-                    ) : (
-                      <span className="text-yellow-300 text-xl font-bold">
-                        +
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+        {success && (
+          <div className="mb-5 rounded-xl border border-green-500/30 bg-green-500/10 p-4 text-green-300">
+            {success}
           </div>
+        )}
 
-          {/* TEAM SELECTION */}
+        <div className="rounded-2xl border border-yellow-400/20 bg-[#182638] p-8 text-center">
+          <div className="mb-5 text-5xl">⚔️</div>
 
-          <div className="mt-8">
-            <div className="flex flex-col sm:flex-row justify-between gap-3 mb-5">
-              <div>
-                <h2 className="text-2xl font-bold text-yellow-400">
-                  Select Your Team
-                </h2>
+          <h2 className="text-2xl font-bold">
+            Ready for Battle?
+          </h2>
 
-                <p className="text-gray-300 text-sm mt-1">
-                  Choose exactly three active Pokémon.
-                </p>
-              </div>
+          <p className="mx-auto mt-3 max-w-xl text-gray-400">
+            You do not need to select your three battle Pokémon
+            now. Once an opponent is found, you can choose any
+            three from your active team.
+          </p>
 
-              <div className="text-yellow-400 font-bold">
-                Selected: {selected.length}/3
-              </div>
-            </div>
+          <button
+            type="button"
+            disabled={!canEnterArena || joiningQueue}
+            onClick={handleJoinQueue}
+            className="mt-7 rounded-xl bg-yellow-400 px-8 py-4 font-bold text-[#17202e] transition hover:bg-yellow-300 disabled:cursor-not-allowed disabled:bg-gray-600 disabled:text-gray-300"
+          >
+            {joiningQueue
+              ? "Entering Arena..."
+              : canEnterArena
+                ? "Enter Battle Arena"
+                : "Not Enough Active Pokémon"}
+          </button>
+        </div>
 
-            {pokemon.length < 3 ? (
-              <div className="bg-[#142e36] rounded-xl p-6 text-center">
-                <p className="text-red-400 font-bold">
-                  You need at least 3 active Pokémon to enter Battle Arena.
-                </p>
-
-                <button
-                  onClick={() => router.push("/my-pokemon")}
-                  className="mt-4 bg-yellow-400 text-black font-bold px-5 py-2 rounded-lg"
-                >
-                  View My Pokémon
-                </button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                {pokemon.map((item) => {
-                  const isSelected = selected.includes(item.id);
-
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => togglePokemon(item.id)}
-                      className={`text-left rounded-2xl border-2 p-4 transition ${
-                        isSelected
-                          ? "border-yellow-400 bg-[#31535d]"
-                          : "border-[#42616b] bg-[#142e36] hover:border-yellow-400"
-                      }`}
-                    >
-                      <div className="flex justify-center">
-                        <Image
-                          src={item.species.image_url}
-                          alt={item.species.name}
-                          width={120}
-                          height={120}
-                          unoptimized
-                          className="w-28 h-28 object-contain pixelated"
-                        />
-                      </div>
-
-                      <h3 className="text-xl text-yellow-400 font-bold text-center mt-2">
-                        {item.species.name}
-                      </h3>
-
-                      <p className="text-center text-gray-300 text-sm mt-1">
-                        {item.species.type}
-                      </p>
-
-                      <div className="flex justify-between mt-4 text-sm">
-                        <span>HP: {item.current_hp}/{item.max_hp}</span>
-                        <span>Lv. {item.level}</span>
-                      </div>
-
-                      <div className="flex justify-between mt-2 text-sm">
-                        <span>Attack: {item.attack}</span>
-                        <span>Defense: {item.defense}</span>
-                      </div>
-
-                      <div className="mt-4 text-center font-bold text-sm">
-                        {isSelected
-                          ? "✓ SELECTED"
-                          : "SELECT POKÉMON"}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            <div className="flex justify-center mt-8">
-              <button
-                disabled={selected.length !== 3}
-                onClick={startMatchmaking}
-                className="bg-yellow-400 hover:bg-yellow-300 text-black font-extrabold px-10 py-4 rounded-xl disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                FIND OPPONENT
-              </button>
-            </div>
-          </div>
+        <div className="mt-8 text-center">
+          <button
+            type="button"
+            onClick={() => router.push("/my-pokemon")}
+            className="rounded-xl border border-white/20 px-6 py-3 font-semibold text-gray-300 transition hover:border-yellow-400 hover:text-yellow-400"
+          >
+            Manage My Pokémon
+          </button>
         </div>
       </div>
     </main>

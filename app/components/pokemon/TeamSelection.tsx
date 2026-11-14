@@ -1,91 +1,178 @@
-
 "use client";
 
 import { useState } from "react";
-import type { Pokemon } from "@/lib/pokemon/types";
-import { TEAM_SIZE } from "@/lib/pokemon/types";
-import PokemonCard from "./PokemonCard";
+import Image from "next/image";
+
+export interface BattlePokemon {
+  id: string;
+  species_id: string;
+  level: number;
+  current_hp: number;
+  max_hp: number;
+  is_starter: boolean;
+  is_released?: boolean;
+  is_selected?: boolean;
+  species: {
+    id: string;
+    name: string;
+    type: string;
+    image_url: string;
+  };
+}
 
 interface TeamSelectionProps {
-  pokemon: Pokemon[];
+  pokemon: BattlePokemon[];
   onConfirm: (pokemonIds: string[]) => void;
+  submitting?: boolean;
 }
 
 export default function TeamSelection({
   pokemon,
   onConfirm,
+  submitting = false,
 }: TeamSelectionProps) {
-  const [selected, setSelected] = useState<string[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
-  const activePokemon = pokemon.filter(
-    (item) => !item.is_released
+  const availablePokemon = pokemon.filter(
+    (item) =>
+      !item.is_released &&
+      item.is_selected &&
+      item.current_hp > 0
   );
 
-  function togglePokemon(id: string) {
-    setSelected((current) => {
-      if (current.includes(id)) {
-        return current.filter((item) => item !== id);
+  const togglePokemon = (id: string) => {
+    setSelectedIds((previous) => {
+      if (previous.includes(id)) {
+        return previous.filter((item) => item !== id);
       }
 
-      if (current.length >= TEAM_SIZE) {
-        return current;
+      if (previous.length >= 3) {
+        return previous;
       }
 
-      return [...current, id];
+      return [...previous, id];
     });
-  }
-
-  function confirmTeam() {
-    if (selected.length !== TEAM_SIZE) {
-      return;
-    }
-
-    onConfirm(selected);
-  }
+  };
 
   return (
-    <div className="w-full">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold">
-          Choose Your Battle Team
-        </h1>
+    <section className="rounded-2xl border border-white/10 bg-[#182638] p-6">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-2xl font-bold text-white">
+            Choose Your Battle Team
+          </h2>
 
-        <p className="mt-2 text-gray-500">
-          Select 3 Pokémon for your next battle.
-        </p>
+          <p className="mt-1 text-sm text-gray-400">
+            Choose any 3 Pokémon from your active team of 6.
+          </p>
+        </div>
 
-        <p className="mt-2 font-semibold">
-          Selected: {selected.length}/{TEAM_SIZE}
-        </p>
+        <span className="rounded-full bg-yellow-400/10 px-4 py-2 font-bold text-yellow-400">
+          Selected: {selectedIds.length}/3
+        </span>
       </div>
 
-      {activePokemon.length < TEAM_SIZE ? (
-        <div className="rounded-xl border border-red-300 bg-red-50 p-4 text-red-700">
-          You need at least 3 active Pokémon to enter the Battle Arena.
-        </div>
+      {availablePokemon.length < 3 ? (
+        <p className="rounded-xl bg-red-500/10 p-4 text-red-300">
+          You need at least 3 healthy active Pokémon.
+        </p>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {activePokemon.map((item) => (
-              <PokemonCard
-                key={item.id}
-                pokemon={item}
-                selected={selected.includes(item.id)}
-                onSelect={togglePokemon}
-              />
-            ))}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {availablePokemon.map((item) => {
+              const isChosen = selectedIds.includes(item.id);
+
+              const hpPercentage =
+                item.max_hp > 0
+                  ? Math.max(
+                      0,
+                      Math.min(
+                        100,
+                        (item.current_hp / item.max_hp) * 100
+                      )
+                    )
+                  : 0;
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => togglePokemon(item.id)}
+                  className={`rounded-xl border p-4 text-left transition ${
+                    isChosen
+                      ? "border-yellow-400 bg-yellow-400/10"
+                      : "border-white/10 bg-[#101c2c] hover:border-yellow-400/50"
+                  }`}
+                >
+                  <div className="flex items-center gap-4">
+                    <Image
+                      src={item.species.image_url}
+                      alt={item.species.name}
+                      width={76}
+                      height={76}
+                      unoptimized
+                      className="h-16 w-16 object-contain"
+                    />
+
+                    <div>
+                      <h3 className="font-bold text-white">
+                        {item.species.name}
+                      </h3>
+
+                      <p className="text-sm capitalize text-gray-400">
+                        {item.species.type} Type
+                      </p>
+
+                      <p className="text-xs text-gray-400">
+                        Level {item.level}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-4">
+                    <div className="mb-1 flex justify-between text-xs text-gray-400">
+                      <span>HP</span>
+                      <span>
+                        {item.current_hp}/{item.max_hp}
+                      </span>
+                    </div>
+
+                    <div className="h-2 overflow-hidden rounded-full bg-gray-700">
+                      <div
+                        className="h-full rounded-full bg-green-400"
+                        style={{ width: `${hpPercentage}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <p className="mt-3 text-sm font-bold">
+                    {isChosen ? (
+                      <span className="text-yellow-400">
+                        Selected ✓
+                      </span>
+                    ) : (
+                      <span className="text-gray-400">
+                        Select Pokémon
+                      </span>
+                    )}
+                  </p>
+                </button>
+              );
+            })}
           </div>
 
           <button
             type="button"
-            disabled={selected.length !== TEAM_SIZE}
-            onClick={confirmTeam}
-            className="mt-6 rounded-xl bg-green-600 px-6 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
+            disabled={selectedIds.length !== 3 || submitting}
+            onClick={() => onConfirm(selectedIds)}
+            className="mt-6 w-full rounded-xl bg-yellow-400 px-6 py-3 font-bold text-[#17202e] transition hover:bg-yellow-300 disabled:cursor-not-allowed disabled:bg-gray-600 disabled:text-gray-300"
           >
-            Confirm Team ({selected.length}/3)
+            {submitting
+              ? "Confirming Team..."
+              : "Confirm Battle Team"}
           </button>
         </>
       )}
-    </div>
+    </section>
   );
 }

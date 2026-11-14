@@ -116,7 +116,7 @@ export default function Dashboard() {
 ];
 
   return (
-    <main className="min-h-dvh bg-[#142e36] px-4 py-10 text-white">
+    <main className="game-page px-4 py-10">
       <div className="max-w-6xl mx-auto">
 
         {/* HEADER */}

@@ -163,7 +163,7 @@ export default function ChooseStarterPage() {
   // =====================================
 
   return (
-    <main className="min-h-dvh bg-[#142e36] text-white px-4 py-12">
+    <main className="game-page px-4 py-12">
 
       <div className="max-w-5xl mx-auto">
 

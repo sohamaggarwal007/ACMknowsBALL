@@ -1,26 +1,253 @@
+
 @import "tailwindcss";
 
+/* =========================================
+   GLOBAL THEME
+========================================= */
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #090b1c;
+  --foreground: #f4f4ff;
+
+  --primary: #a78bfa;
+  --primary-glow: rgba(139, 92, 246, 0.35);
+
+  --accent: #facc15;
+  --accent-glow: rgba(250, 204, 21, 0.25);
+
+  --cyan: #38bdf8;
+
+  --card-bg: rgba(22, 24, 53, 0.72);
+  --card-border: rgba(167, 139, 250, 0.2);
+
+  --muted-text: #a5a9c7;
 }
+
+/* =========================================
+   TAILWIND THEME
+========================================= */
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-pixelify-sans);
+
+  /* Normal text uses Geist */
+  --font-sans: var(--font-geist);
+
+  /* Pixel font is available for headings */
+  --font-pixel: var(--font-pixelify-sans);
+
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* =========================================
+   GLOBAL BACKGROUND
+========================================= */
+
+html {
+  min-height: 100%;
+  background: var(--background);
 }
 
 body {
-  background: var(--background);
+  min-height: 100vh;
   color: var(--foreground);
+  font-family: var(--font-geist), sans-serif;
+
+  background:
+    radial-gradient(
+      ellipse at 15% 15%,
+      rgba(67, 56, 202, 0.25),
+      transparent 40%
+    ),
+    radial-gradient(
+      ellipse at 85% 25%,
+      rgba(126, 34, 206, 0.22),
+      transparent 40%
+    ),
+    radial-gradient(
+      ellipse at 50% 100%,
+      rgba(8, 145, 178, 0.12),
+      transparent 45%
+    ),
+    linear-gradient(
+      135deg,
+      #080b1d 0%,
+      #11102b 48%,
+      #0b1024 100%
+    );
+
+  background-attachment: fixed;
+  position: relative;
+  isolation: isolate;
+}
+
+/* Subtle star pattern */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+
+  background-image:
+    radial-gradient(2px 2px at 20px 30px, rgba(255,255,255,0.5), transparent),
+    radial-gradient(1px 1px at 80px 100px, rgba(255,255,255,0.4), transparent),
+    radial-gradient(2px 2px at 160px 70px, rgba(167,139,250,0.5), transparent),
+    radial-gradient(1px 1px at 230px 150px, rgba(255,255,255,0.35), transparent),
+    radial-gradient(2px 2px at 300px 40px, rgba(56,189,248,0.4), transparent);
+
+  background-size: 350px 220px;
+  opacity: 0.55;
+}
+
+/* =========================================
+   TYPOGRAPHY
+========================================= */
+
+h1,
+h2,
+h3,
+.pixel-heading {
   font-family: var(--font-pixelify-sans), sans-serif;
+  letter-spacing: 0.02em;
+}
+
+p,
+span,
+button,
+input,
+textarea,
+select {
+  font-family: var(--font-geist), sans-serif;
+}
+
+button {
+  cursor: pointer;
+}
+
+/* =========================================
+   REUSABLE GAME BACKGROUND
+========================================= */
+
+.game-page {
+  min-height: 100vh;
+  background: transparent;
+  color: var(--foreground);
+  position: relative;
+}
+
+/* =========================================
+   GLASS CARDS
+========================================= */
+
+.glass-card {
+  background: rgba(22, 24, 53, 0.72);
+  border: 1px solid rgba(167, 139, 250, 0.2);
+  border-radius: 20px;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.25s ease,
+    transform 0.25s ease;
+}
+
+.glass-card:hover {
+  border-color: rgba(167, 139, 250, 0.5);
+
+  box-shadow:
+    0 12px 35px rgba(76, 29, 149, 0.2),
+    0 0 18px rgba(139, 92, 246, 0.08);
+}
+
+/* =========================================
+   GLASS PANELS
+========================================= */
+
+.game-panel {
+  background: rgba(15, 18, 43, 0.78);
+  border: 1px solid rgba(129, 140, 248, 0.2);
+  border-radius: 22px;
+
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+
+  box-shadow: 0 10px 35px rgba(0, 0, 0, 0.2);
+}
+
+/* =========================================
+   BUTTONS
+========================================= */
+
+.game-button {
+  background: linear-gradient(135deg, #8b5cf6, #6366f1);
+  color: white;
+  font-weight: 700;
+
+  border: 1px solid rgba(196, 181, 253, 0.3);
+  border-radius: 12px;
+
+  padding: 12px 22px;
+
+  box-shadow: 0 5px 18px rgba(124, 58, 237, 0.25);
+
+  transition: all 0.2s ease;
+}
+
+.game-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(124, 58, 237, 0.4);
+}
+
+.game-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* =========================================
+   SCROLLBAR
+========================================= */
+
+::-webkit-scrollbar {
+  width: 9px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0b0d20;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #51417d;
+  border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #8062c9;
+}
+
+/* =========================================
+   TEXT SELECTION
+========================================= */
+
+::selection {
+  background: rgba(139, 92, 246, 0.45);
+  color: white;
+}
+
+/* =========================================
+   RESPONSIVE
+========================================= */
+
+@media (max-width: 640px) {
+  .glass-card,
+  .game-panel {
+    border-radius: 16px;
+  }
 }
