@@ -144,6 +144,14 @@ export default function BattleArenaPage() {
     <main className="game-page min-h-dvh px-4 py-10 text-white md:px-8">
       <div className="mx-auto max-w-5xl">
 
+        {/* Back to Dashboard */}
+        <button
+          onClick={() => router.push("/dashboard")}
+          className="mb-8 rounded-lg border border-[#33445c] px-5 py-2 text-sm text-gray-300 hover:bg-[#182638] transition"
+        >
+          ← Back to Dashboard
+        </button>
+
         <div className="mb-10 text-center">
           <p className="mb-3 text-sm font-semibold uppercase tracking-[0.3em] text-yellow-400">
             Pokémon Battle Zone

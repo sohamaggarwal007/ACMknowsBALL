@@ -105,7 +105,7 @@ export default function Dashboard() {
     title: "Pokémon Center",
     description: "Heal your injured Pokémon.",
     icon: "🧪",
-    href: "/pokemon-center",
+    href: "/pokemon-centre",
   },
   {
     title: "Leaderboard",

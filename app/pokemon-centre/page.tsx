@@ -199,7 +199,7 @@ export default function PokemonCentrePage() {
 
         {/* Back to Dashboard */}
         <button
-          onClick={() => router.push("/")}
+          onClick={() => router.push("/dashboard")}
           className="mb-8 rounded-lg border border-[#33445c] px-5 py-2 text-sm text-gray-300 hover:bg-[#182638] transition"
         >
           ← Back to Dashboard
