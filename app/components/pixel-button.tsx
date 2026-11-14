@@ -1,8 +1,9 @@
 "use client";
 
 import React, { ReactNode } from "react";
+import { soundManager } from "@/app/lib/audio";
 
-export type PixelButtonVariant = "magenta" | "yellow" | "green" | "blue" | "locked";
+export type PixelButtonVariant = "magenta" | "yellow" | "green" | "blue" | "locked" | "red";
 
 interface PixelButtonProps {
   children: ReactNode;
@@ -10,8 +11,9 @@ interface PixelButtonProps {
   onClick?: () => void;
   disabled?: boolean;
   className?: string;
-  size?: "md" | "lg" | "xl";
+  size?: "sm" | "md" | "lg" | "xl";
   type?: "button" | "submit" | "reset";
+  soundEffect?: "click" | "coin" | "battle" | "heal" | "lock";
 }
 
 const variantStyles: Record<
@@ -21,50 +23,65 @@ const variantStyles: Record<
     highlight: string;
     bevel: string;
     border: string;
+    shadow: string;
     textColor: string;
   }
 > = {
   magenta: {
-    bg: "bg-[#e82e75]",
-    highlight: "bg-[#ff8ec1]",
-    bevel: "bg-[#8a123f]",
+    bg: "bg-[#d92671]",
+    highlight: "bg-[#ff7eb6]",
+    bevel: "bg-[#881337]",
     border: "border-[#2a0011]",
-    textColor: "text-[#ffeef5]",
+    shadow: "#1c040d",
+    textColor: "text-[#fff5f9]",
   },
   yellow: {
-    bg: "bg-[#ff9e1f]",
-    highlight: "bg-[#ffe272]",
-    bevel: "bg-[#b8540d]",
-    border: "border-[#3d1b00]",
-    textColor: "text-[#fffde8]",
+    bg: "bg-[#f59e0b]",
+    highlight: "bg-[#fde68a]",
+    bevel: "bg-[#9a3412]",
+    border: "border-[#301202]",
+    shadow: "#200b01",
+    textColor: "text-[#fffef0]",
   },
   green: {
-    bg: "bg-[#28be22]",
-    highlight: "bg-[#78f075]",
-    bevel: "bg-[#167513]",
-    border: "border-[#0d300b]",
-    textColor: "text-[#f0fff0]",
+    bg: "bg-[#16a34a]",
+    highlight: "bg-[#86efac]",
+    bevel: "bg-[#14532d]",
+    border: "border-[#052e16]",
+    shadow: "#021c0d",
+    textColor: "text-[#f0fdf4]",
   },
   blue: {
-    bg: "bg-[#00b8e6]",
-    highlight: "bg-[#6be6ff]",
-    bevel: "bg-[#006794]",
-    border: "border-[#00293d]",
-    textColor: "text-[#e8fbff]",
+    bg: "bg-[#0284c7]",
+    highlight: "bg-[#7dd3fc]",
+    bevel: "bg-[#0c4a6e]",
+    border: "border-[#082f49]",
+    shadow: "#041826",
+    textColor: "text-[#f0f9ff]",
+  },
+  red: {
+    bg: "bg-[#dc2626]",
+    highlight: "bg-[#fca5a5]",
+    bevel: "bg-[#991b1b]",
+    border: "border-[#450a0a]",
+    shadow: "#2a0505",
+    textColor: "text-[#fff5f5]",
   },
   locked: {
-    bg: "bg-[#64748b]",
+    bg: "bg-[#475569]",
     highlight: "bg-[#94a3b8]",
-    bevel: "bg-[#334155]",
-    border: "border-[#1e293b]",
+    bevel: "bg-[#1e293b]",
+    border: "border-[#0f172a]",
+    shadow: "#050811",
     textColor: "text-[#cbd5e1]",
   },
 };
 
 const sizeStyles = {
-  md: "px-6 py-3 text-lg min-w-[160px]",
-  lg: "px-8 py-4 text-xl min-w-[200px]",
-  xl: "px-10 py-5 text-2xl min-w-[240px]",
+  sm: "px-3 py-1.5 text-[10px] min-w-[90px]",
+  md: "px-5 py-2.5 text-xs sm:text-sm min-w-[140px]",
+  lg: "px-7 py-3 text-sm sm:text-base min-w-[170px]",
+  xl: "px-9 py-4 text-base sm:text-lg min-w-[210px]",
 };
 
 export default function PixelButton({
@@ -75,47 +92,68 @@ export default function PixelButton({
   className = "",
   size = "lg",
   type = "button",
+  soundEffect = "click",
 }: PixelButtonProps) {
   const activeVariant = disabled ? "locked" : variant;
   const styles = variantStyles[activeVariant];
 
+  const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (disabled) return;
+    if (soundEffect === "coin") soundManager.playCoin();
+    else if (soundEffect === "battle") soundManager.playBattleStart();
+    else if (soundEffect === "heal") soundManager.playHealChime();
+    else if (soundEffect === "lock") soundManager.playLockRattle();
+    else soundManager.playClick();
+
+    if (onClick) onClick();
+  };
+
   return (
     <button
       type={type}
-      onClick={disabled ? undefined : onClick}
+      onClick={disabled ? undefined : handleClick}
       disabled={disabled}
+      style={{
+        boxShadow: disabled
+          ? `0 4px 0 ${styles.shadow}, 0 6px 10px rgba(0,0,0,0.4)`
+          : `0 6px 0 ${styles.shadow}, 0 9px 15px rgba(0,0,0,0.5)`,
+      }}
       className={`
-        relative inline-flex select-none items-center justify-center
+        group relative inline-flex select-none items-center justify-center
         rounded-2xl border-[3.5px] ${styles.border} ${styles.bg}
-        font-black tracking-wider uppercase
-        shadow-[0_6px_0_#0d1114,0_9px_0_rgba(0,0,0,0.35)]
-        transition-all duration-100
+        font-press-start font-black tracking-wider uppercase
+        transition-all duration-100 overflow-hidden
         ${
           disabled
-            ? "cursor-not-allowed opacity-65"
-            : "cursor-pointer hover:brightness-110 active:translate-y-1.5 active:shadow-[0_1px_0_#0d1114]"
+            ? "cursor-not-allowed opacity-80"
+            : "cursor-pointer hover:brightness-110 active:translate-y-1.5 active:shadow-[0_1px_0_#000]"
         }
         ${sizeStyles[size]}
         ${className}
       `}
     >
-      {/* Top highlight */}
+      {/* Top pixel highlight line */}
       <div
         className={`
-          pointer-events-none absolute left-2 right-2 top-1 h-2
-          rounded-t-xl ${styles.highlight} opacity-80
+          pointer-events-none absolute left-2 right-2 top-0.5 h-1.5
+          rounded-t-xl ${styles.highlight} opacity-70
         `}
       />
 
-      {/* Button Text (NO emojis) */}
-      <span className={`relative z-10 ${styles.textColor} drop-shadow-[1px_1px_0_rgba(0,0,0,0.8)]`}>
+      {/* Button Text with heavy pixel drop shadow */}
+      <span
+        className={`
+          relative z-10 ${styles.textColor}
+          pixel-text-heavy
+        `}
+      >
         {children}
       </span>
 
       {/* Bottom 3D bevel */}
       <div
         className={`
-          pointer-events-none absolute bottom-0 left-0 right-0 h-3
+          pointer-events-none absolute bottom-0 left-0 right-0 h-2.5
           rounded-b-xl ${styles.bevel}
         `}
       />

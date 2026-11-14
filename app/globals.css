@@ -1,20 +1,21 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #090c14;
+  --foreground: #ededed;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-pixelify-sans);
+  --font-pixel: var(--font-press-start);
   --font-mono: var(--font-geist-mono);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
+    --background: #060911;
     --foreground: #ededed;
   }
 }
@@ -22,55 +23,106 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-pixelify-sans), sans-serif;
+  font-family: var(--font-pixelify-sans), monospace, sans-serif;
+  overflow-x: hidden;
+  user-select: none;
 }
 
-@keyframes float {
+/* Authentic Retro Pixel Text Outlines */
+.font-press-start {
+  font-family: var(--font-press-start), monospace;
+}
 
-  0%,
-  100% {
+.pixel-text-dark {
+  text-shadow: 2px 2px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 2px 0 0 #000, 0 2px 0 #000;
+}
+
+.pixel-text-heavy {
+  text-shadow: 
+    2px 2px 0 #000,
+    -2px -2px 0 #000,
+    2px -2px 0 #000,
+    -2px 2px 0 #000,
+    0 2px 0 #000,
+    2px 0 0 #000,
+    0 -2px 0 #000,
+    -2px 0 0 #000,
+    2px 3px 0 #000;
+}
+
+.pixel-text-gold {
+  text-shadow: 2px 2px 0 #5c330a, -1px -1px 0 #5c330a, 1px -1px 0 #5c330a, -1px 1px 0 #5c330a, 2px 0 0 #5c330a, 0 2px 0 #5c330a, 3px 3px 0 #000;
+}
+
+/* Pixel Stepped Borders & Shadows */
+.pixel-box-shadow {
+  box-shadow: 0 4px 0 #000, 0 -2px 0 #000, 2px 0 0 #000, -2px 0 0 #000;
+}
+
+/* Animations */
+@keyframes float {
+  0%, 100% {
     transform: translateY(0px);
   }
-
   50% {
-    transform: translateY(-10px);
+    transform: translateY(-8px);
   }
 }
 
 @keyframes float-delayed {
-
-  0%,
-  100% {
-    transform: translateY(-8px);
+  0%, 100% {
+    transform: translateY(-6px);
   }
-
   50% {
     transform: translateY(4px);
   }
 }
 
 @keyframes shadow-scale {
-
-  0%,
-  100% {
+  0%, 100% {
     transform: scale(1);
     opacity: 0.6;
   }
-
   50% {
     transform: scale(0.85);
-    opacity: 0.3;
+    opacity: 0.35;
   }
 }
 
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-4px) rotate(-1.5deg); }
+  40% { transform: translateX(4px) rotate(1.5deg); }
+  60% { transform: translateX(-3px) rotate(-1deg); }
+  80% { transform: translateX(3px) rotate(1deg); }
+}
+
+.animate-shake {
+  animation: shake 0.35s ease-in-out;
+}
+
 .animate-float {
-  animation: float 3s ease-in-out infinite;
+  animation: float 2.6s ease-in-out infinite;
 }
 
 .animate-float-delayed {
-  animation: float-delayed 3.5s ease-in-out infinite;
+  animation: float-delayed 3s ease-in-out infinite;
 }
 
 .animate-shadow-scale {
-  animation: shadow-scale 3s ease-in-out infinite;
+  animation: shadow-scale 2.6s ease-in-out infinite;
+}
+
+/* Custom retro pixel scrollbar */
+.retro-scrollbar::-webkit-scrollbar {
+  width: 6px;
+}
+.retro-scrollbar::-webkit-scrollbar-track {
+  background: rgba(10, 15, 30, 0.7);
+  border-radius: 3px;
+}
+.retro-scrollbar::-webkit-scrollbar-thumb {
+  background: #f59e0b;
+  border-radius: 3px;
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.4);
 }
