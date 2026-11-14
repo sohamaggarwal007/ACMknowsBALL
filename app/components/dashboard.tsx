@@ -77,32 +77,43 @@ export default function Dashboard() {
   ];
 
   const gameModes = [
-    {
-      title: "Battle Arena",
-      description: "Challenge other Pokémon Trainers.",
-      icon: "⚔️",
-    },
-    {
-      title: "Boss Battle",
-      description: "Defeat MewTo.",
-      icon: "🏟️",
-    },
-    {
-      title: "My Pokémon",
-      description: "View and manage your Pokémon collection.",
-      icon: "🐉",
-    },
-    {
-      title: "PokéMart",
-      description: "Purchase items using your coins.",
-      icon: "🛒",
-    },
-    {
-      title: "Leaderboard",
-      description: "See where you stand against other trainers.",
-      icon: "🏆",
-    },
-  ];
+  {
+    title: "Battle Arena",
+    description: "Challenge other Pokémon Trainers.",
+    icon: "⚔️",
+    href: "/battle-arena",
+  },
+  {
+    title: "Boss Battle",
+    description: "Defeat powerful Boss Pokémon.",
+    icon: "👑",
+    href: "/boss-battle",
+  },
+  {
+    title: "My Pokémon",
+    description: "View and manage your Pokémon collection.",
+    icon: "🐉",
+    href: "/my-pokemon",
+  },
+  {
+    title: "PokéMart",
+    description: "Purchase Pokémon and items using your coins.",
+    icon: "🛒",
+    href: "/pokemart",
+  },
+  {
+    title: "Pokémon Center",
+    description: "Heal your injured Pokémon.",
+    icon: "🧪",
+    href: "/pokemon-center",
+  },
+  {
+    title: "Leaderboard",
+    description: "See where you stand against other trainers.",
+    icon: "🏆",
+    href: "/leaderboard",
+  },
+];
 
   return (
     <main className="min-h-dvh bg-[#142e36] px-4 py-10 text-white">
@@ -176,7 +187,7 @@ export default function Dashboard() {
           {gameModes.map((item) => (
             <button
               key={item.title}
-              onClick={() => alert(`${item.title} will be implemented next!`)}
+              onClick={() => router.push(item.href)}
               className="text-left bg-[#203f49] border border-[#42616b] rounded-2xl p-6 hover:border-yellow-400 hover:bg-[#294d59] transition-all"
             >
               <span className="text-4xl">{item.icon}</span>

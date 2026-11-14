@@ -7,56 +7,52 @@ export async function GET(request: Request) {
 
   const code = requestUrl.searchParams.get("code");
   const mode = requestUrl.searchParams.get("mode");
-  const trainerName = requestUrl.searchParams.get("trainerName")?.trim();
+  const trainerName = requestUrl.searchParams
+    .get("trainerName")
+    ?.trim();
 
-  const redirectTo = (status: string) => {
-  if (status === "welcome") {
+  const redirectTo = (path: string) => {
     return NextResponse.redirect(
-      new URL("/dashboard", requestUrl.origin)
+      new URL(path, requestUrl.origin)
     );
-  }
-
-  const url = new URL("/", requestUrl.origin);
-  url.searchParams.set("status", status);
-
-  return NextResponse.redirect(url);
-};
+  };
 
   if (!code || !trainerName || !mode) {
-    return redirectTo("auth-error");
+    return redirectTo("/?status=auth-error");
   }
 
   if (mode !== "new" && mode !== "existing") {
-    return redirectTo("auth-error");
+    return redirectTo("/?status=auth-error");
   }
 
   const supabase = await createClient();
 
-  // Exchange Google OAuth code for a Supabase session
+  // Exchange Google OAuth code for session
   const { error: exchangeError } =
     await supabase.auth.exchangeCodeForSession(code);
 
   if (exchangeError) {
-    console.error("Authentication error:", exchangeError.message);
-    return redirectTo("auth-error");
+    console.error(exchangeError.message);
+    return redirectTo("/?status=auth-error");
   }
 
-  // Get authenticated Google user
+  // Get authenticated user
   const {
     data: { user },
     error: userError,
   } = await supabase.auth.getUser();
 
   if (userError || !user) {
-    return redirectTo("auth-error");
+    return redirectTo("/?status=auth-error");
   }
 
   const normalizedName = trainerName.toLowerCase();
 
-  // NEW TRAINER REGISTRATION
-  if (mode === "new") {
+  // =====================================
+  // NEW TRAINER
+  // =====================================
 
-    // Check whether this Google account already has a trainer profile
+  if (mode === "new") {
     const { data: existingUser } = await supabase
       .from("trainers")
       .select("id")
@@ -64,10 +60,9 @@ export async function GET(request: Request) {
       .maybeSingle();
 
     if (existingUser) {
-      return redirectTo("already-registered");
+      return redirectTo("/dashboard");
     }
 
-    // Create the trainer profile
     const { error: insertError } = await supabase
       .from("trainers")
       .insert({
@@ -76,38 +71,46 @@ export async function GET(request: Request) {
       });
 
     if (insertError) {
+      console.error(
+        "Trainer registration error:",
+        insertError.message
+      );
+
       if (insertError.code === "23505") {
-        return redirectTo("name-taken");
+        return redirectTo("/?status=name-taken");
       }
 
-      console.error("Trainer registration error:", insertError.message);
-      return redirectTo("registration-error");
+      return redirectTo("/?status=registration-error");
     }
 
-    return redirectTo("welcome");
+    // New trainers must choose a starter Pokemon
+    return redirectTo("/choose-starter");
   }
 
-  // EXISTING TRAINER LOGIN
-  if (mode === "existing") {
+  // =====================================
+  // EXISTING TRAINER
+  // =====================================
 
-    const { data: trainer, error: trainerError } = await supabase
-      .from("trainers")
-      .select("id, trainer_name")
-      .eq("user_id", user.id)
-      .eq("trainer_name_normalized", normalizedName)
-      .maybeSingle();
+  if (mode === "existing") {
+    const { data: trainer, error: trainerError } =
+      await supabase
+        .from("trainers")
+        .select("id")
+        .eq("user_id", user.id)
+        .eq("trainer_name_normalized", normalizedName)
+        .maybeSingle();
 
     if (trainerError) {
-      console.error("Trainer lookup error:", trainerError.message);
-      return redirectTo("auth-error");
+      console.error(trainerError.message);
+      return redirectTo("/?status=auth-error");
     }
 
     if (!trainer) {
-      return redirectTo("not-registered");
+      return redirectTo("/?status=not-registered");
     }
 
-    return redirectTo("welcome");
+    return redirectTo("/dashboard");
   }
 
-  return redirectTo("auth-error");
+  return redirectTo("/?status=auth-error");
 }
