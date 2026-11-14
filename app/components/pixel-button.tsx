@@ -3,7 +3,7 @@
 import React, { ReactNode } from "react";
 import { soundManager } from "@/app/lib/audio";
 
-export type PixelButtonVariant = "magenta" | "yellow" | "green" | "blue" | "locked" | "red";
+export type PixelButtonVariant = "magenta" | "yellow" | "green" | "blue" | "locked";
 
 interface PixelButtonProps {
   children: ReactNode;
@@ -58,14 +58,6 @@ const variantStyles: Record<
     border: "border-[#082f49]",
     shadow: "#041826",
     textColor: "text-[#f0f9ff]",
-  },
-  red: {
-    bg: "bg-[#dc2626]",
-    highlight: "bg-[#fca5a5]",
-    bevel: "bg-[#991b1b]",
-    border: "border-[#450a0a]",
-    shadow: "#2a0505",
-    textColor: "text-[#fff5f5]",
   },
   locked: {
     bg: "bg-[#475569]",
