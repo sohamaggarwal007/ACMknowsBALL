@@ -1,7 +1,5 @@
-
 "use client";
 
-import { BOSS_BATTLE_LOCKED } from "@/lib/pokemon/bossBattleAccess";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
@@ -33,6 +31,8 @@ export default function BossBattlePage() {
   const [battle, setBattle] = useState<BossState | null>(null);
 
   const [loading, setLoading] = useState(true);
+  const [bossBattleLocked, setBossBattleLocked] = useState(true);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [starting, setStarting] = useState(false);
   const [attacking, setAttacking] = useState(false);
 
@@ -41,10 +41,9 @@ export default function BossBattlePage() {
 
   // Load the trainer's selected Pokémon
   const loadPokemon = useCallback(async () => {
-    if (BOSS_BATTLE_LOCKED) return;
+    if (bossBattleLocked) return;
 
     try {
-
       const {
         data: { user },
         error: authError,
@@ -150,19 +149,81 @@ export default function BossBattlePage() {
     } finally {
       setLoading(false);
     }
-  }, [router, supabase]);
+  }, [router, supabase, bossBattleLocked]);
+
+  // Read the Boss Battle setting and listen for changes from Supabase.
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadBossBattleSetting = async () => {
+      const { data, error: settingsError } = await supabase
+        .from("game_settings")
+        .select("boss_battle_enabled")
+        .eq("id", "global")
+        .maybeSingle();
+
+      if (!isMounted) return;
+
+      if (settingsError || !data) {
+        console.error(
+          "Could not load Boss Battle settings:",
+          settingsError
+        );
+        setBossBattleLocked(true);
+      } else {
+        setBossBattleLocked(data.boss_battle_enabled !== true);
+      }
+
+      setSettingsLoaded(true);
+    };
+
+    void loadBossBattleSetting();
+
+    const channel = supabase
+      .channel("boss-battle-game-settings")
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "game_settings",
+          filter: "id=eq.global",
+        },
+        (payload) => {
+          const updatedSetting = payload.new as {
+            boss_battle_enabled?: boolean;
+          };
+
+          if (typeof updatedSetting.boss_battle_enabled === "boolean") {
+            setBossBattleLocked(
+              updatedSetting.boss_battle_enabled !== true
+            );
+          }
+        }
+      )
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.error(
+            "Boss Battle settings Realtime subscription:",
+            status
+          );
+        }
+      });
+
+    return () => {
+      isMounted = false;
+      void supabase.removeChannel(channel);
+    };
+  }, [supabase]);
 
   useEffect(() => {
-  if (BOSS_BATTLE_LOCKED) {
-    return;
-  }
-
-  void Promise.resolve().then(() => loadPokemon());
-}, [loadPokemon]);
+    if (!settingsLoaded || bossBattleLocked) return;
+    void Promise.resolve().then(() => loadPokemon());
+  }, [settingsLoaded, bossBattleLocked, loadPokemon]);
 
   // Start Boss Battle with the three selected Pokémon
   const startBattle = async (pokemonIds: string[]) => {
-    if (BOSS_BATTLE_LOCKED || starting) return;
+    if (bossBattleLocked || starting) return;
 
     if (pokemonIds.length !== 3) {
       setError("Please select exactly 3 Pokémon.");
@@ -208,7 +269,7 @@ export default function BossBattlePage() {
   // Send an attack to Mewtwo
   const attackMewtwo = async (moveId: string) => {
     if (
-      BOSS_BATTLE_LOCKED ||
+      bossBattleLocked ||
       !battleId ||
       !battle ||
       attacking
@@ -271,7 +332,7 @@ export default function BossBattlePage() {
 
   // LOCK SCREEN
   // Keep this after all hooks so React hook order stays consistent.
-  if (BOSS_BATTLE_LOCKED) {
+  if (settingsLoaded && bossBattleLocked) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#080d16] px-4">
         <div className="w-full max-w-lg rounded-3xl border border-yellow-400/20 bg-[#182638] p-10 text-center shadow-2xl">
@@ -301,37 +362,7 @@ export default function BossBattlePage() {
     );
   }
 
-  if (BOSS_BATTLE_LOCKED) {
-  return (
-    <main className="flex min-h-screen items-center justify-center bg-[#080d16] px-4">
-      <div className="w-full max-w-lg rounded-3xl border border-yellow-400/20 bg-[#182638] p-10 text-center shadow-2xl">
-        <div className="mb-6 text-7xl">🔒</div>
-
-        <h1 className="text-3xl font-extrabold text-yellow-400">
-          Boss Battle Locked
-        </h1>
-
-        <p className="mt-4 text-gray-300">
-          The challenge against Mewtwo is currently unavailable.
-          The Boss Battle will be back soon!
-        </p>
-
-        <p className="mt-6 text-sm text-gray-500">
-          Only the strongest trainers will face Mewtwo.
-        </p>
-
-        <button
-          onClick={() => router.push("/dashboard")}
-          className="mt-8 rounded-xl bg-yellow-400 px-6 py-3 font-bold text-[#17202e] transition hover:bg-yellow-300"
-        >
-          Back to Dashboard
-        </button>
-      </div>
-    </main>
-  );
-}
-
-  if (loading) {
+  if (!settingsLoaded || loading) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#0b1422] text-white">
         Loading Boss Battle...

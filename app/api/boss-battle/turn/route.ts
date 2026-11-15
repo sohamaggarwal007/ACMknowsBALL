@@ -1,6 +1,6 @@
-
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { isBossBattleLocked } from "@/lib/pokemon/bossBattleAccess";
 import { getTypeEffectiveness } from "@/lib/pokemon/typeChart";
 import {
   calculateBossDamage,
@@ -23,6 +23,14 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: "Please log in first." },
         { status: 401 }
+      );
+    }
+
+    // Enforce the Boss Battle setting on the server as well as the UI.
+    if (await isBossBattleLocked(supabase)) {
+      return NextResponse.json(
+        { error: "Boss Battle is currently locked. Please try again later." },
+        { status: 423 }
       );
     }
 
