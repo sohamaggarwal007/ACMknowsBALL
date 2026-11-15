@@ -86,7 +86,7 @@ export default function Dashboard() {
   {
     title: "Boss Battle",
     description: "Defeat powerful Boss Pokémon.",
-    icon: "👑",
+    icon: "💀",
     href: "/boss-battle",
   },
   {
@@ -104,7 +104,7 @@ export default function Dashboard() {
   {
     title: "Pokémon Center",
     description: "Heal your injured Pokémon.",
-    icon: "🧪",
+    icon: "👩‍⚕️",
     href: "/pokemon-centre",
   },
   {
