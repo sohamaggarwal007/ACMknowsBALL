@@ -20,6 +20,7 @@ interface OwnedPokemon {
   is_starter: boolean;
   is_released: boolean;
   is_selected: boolean;
+  purchase_price: number | null;
   created_at: string;
 }
 
@@ -40,6 +41,7 @@ export default function MyPokemonPage() {
   const [pokemon, setPokemon] = useState<PokemonCardData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [releasingId, setReleasingId] = useState<string | null>(null);
   const [selectingId, setSelectingId] = useState<string | null>(null);
 
@@ -139,12 +141,16 @@ export default function MyPokemonPage() {
     const newSelection = !selected.is_selected;
 
     if (newSelection && activeCount >= TEAM_SIZE) {
-      setError("You can select a maximum of 6 Pokémon for your battle team.");
+      setError(
+        "You can select a maximum of 6 Pokémon for your battle team."
+      );
+      setSuccess("");
       return;
     }
 
     setSelectingId(pokemonId);
     setError("");
+    setSuccess("");
 
     const supabase = createClient();
 
@@ -178,48 +184,59 @@ export default function MyPokemonPage() {
 
     if (selected.is_starter) {
       setError("Your starter Pokémon cannot be released!");
+      setSuccess("");
       return;
     }
 
     const confirmed = window.confirm(
-      `Are you sure you want to release ${selected.species.name}? This action cannot be undone.`
+      `Are you sure you want to release ${selected.species.name}?\n\nYou will receive 60% of its original purchase price in coins.\n\nThis action cannot be undone.`
     );
 
     if (!confirmed) return;
 
     setReleasingId(pokemonId);
     setError("");
+    setSuccess("");
 
-    const supabase = createClient();
+    try {
+      const response = await fetch("/api/pokemon/release", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ pokemonId }),
+      });
 
-    const { error: releaseError } = await supabase
-      .from("trainer_pokemon")
-      .update({
-        is_released: true,
-        is_selected: false,
-      })
-      .eq("id", pokemonId)
-      .eq("is_starter", false);
+      const result = await response.json();
 
-    if (releaseError) {
-      setError(`Could not release Pokémon: ${releaseError.message}`);
+      if (!response.ok) {
+        throw new Error(result.error || "Could not release Pokémon.");
+      }
+
+      setPokemon((current) =>
+        current.map((item) =>
+          item.id === pokemonId
+            ? {
+                ...item,
+                is_released: true,
+                is_selected: false,
+              }
+            : item
+        )
+      );
+
+      setSuccess(
+        `${selected.species.name} released successfully! ${result.refund} coins have been added to your balance.`
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong while releasing Pokémon."
+      );
+    } finally {
       setReleasingId(null);
-      return;
     }
-
-    setPokemon((current) =>
-      current.map((item) =>
-        item.id === pokemonId
-          ? {
-              ...item,
-              is_released: true,
-              is_selected: false,
-            }
-          : item
-      )
-    );
-
-    setReleasingId(null);
   };
 
   if (loading) {
@@ -231,7 +248,7 @@ export default function MyPokemonPage() {
   }
 
   return (
-      <main className="game-page px-4 py-10">
+    <main className="game-page px-4 py-10">
       <div className="max-w-6xl mx-auto">
 
         <button
@@ -299,6 +316,12 @@ export default function MyPokemonPage() {
         {error && (
           <div className="bg-red-500/10 border border-red-500/40 text-red-300 rounded-xl p-4 mb-6">
             {error}
+          </div>
+        )}
+
+        {success && (
+          <div className="bg-green-500/10 border border-green-500/40 text-green-300 rounded-xl p-4 mb-6">
+            {success}
           </div>
         )}
 
@@ -457,14 +480,13 @@ export default function MyPokemonPage() {
                   >
                     {releasingId === item.id
                       ? "Releasing..."
-                      : "Release Pokémon"}
+                      : "Release Pokémon (60% Refund)"}
                   </button>
                 )}
               </div>
             );
           })}
         </div>
-
       </div>
     </main>
   );
