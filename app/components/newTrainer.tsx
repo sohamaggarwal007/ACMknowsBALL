@@ -6,12 +6,34 @@ import { createClient } from "@/lib/supabase/client";
 
 interface NewTrainerProps {
   onBack: () => void;
+  status?: string | null;
 }
 
-export default function NewTrainer({ onBack }: NewTrainerProps) {
+export default function NewTrainer({
+  onBack,
+  status,
+}: NewTrainerProps) {
   const [trainerName, setTrainerName] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  const statusMessages: Record<string, string> = {
+    "already-registered":
+      "You are already registered as a Trainer! Please choose Existing Trainer to continue your journey.",
+
+    "name-taken":
+      "This Trainer Name already exists. Please choose another name.",
+
+    "registration-check-error":
+      "We could not verify your existing trainer account. Please try again.",
+
+    "registration-error":
+      "Something went wrong while creating your trainer account. Please try again.",
+  };
+
+  const statusMessage = status
+    ? statusMessages[status]
+    : null;
 
   const handleRegistration = async (
     e: React.FormEvent<HTMLFormElement>
@@ -21,7 +43,9 @@ export default function NewTrainer({ onBack }: NewTrainerProps) {
     const name = trainerName.trim();
 
     if (name.length < 3 || name.length > 20) {
-      setError("Trainer name must be between 3 and 20 characters.");
+      setError(
+        "Trainer name must be between 3 and 20 characters."
+      );
       return;
     }
 
@@ -30,14 +54,15 @@ export default function NewTrainer({ onBack }: NewTrainerProps) {
 
     const supabase = createClient();
 
-    const { error: authError } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo:
-          `${window.location.origin}/api/auth/callback` +
-          `?mode=new&trainerName=${encodeURIComponent(name)}`,
-      },
-    });
+    const { error: authError } =
+      await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo:
+            `${window.location.origin}/api/auth/callback` +
+            `?mode=new&trainerName=${encodeURIComponent(name)}`,
+        },
+      });
 
     if (authError) {
       setError(authError.message);
@@ -79,7 +104,10 @@ export default function NewTrainer({ onBack }: NewTrainerProps) {
             <input
               type="text"
               value={trainerName}
-              onChange={(e) => setTrainerName(e.target.value)}
+              onChange={(e) => {
+                setTrainerName(e.target.value);
+                setError("");
+              }}
               placeholder="Example: Ash Ketchum"
               minLength={3}
               maxLength={20}
@@ -87,8 +115,16 @@ export default function NewTrainer({ onBack }: NewTrainerProps) {
               className="w-full rounded-xl bg-[#142e36] border border-[#42616b] px-4 py-4 text-white outline-none focus:border-yellow-400 placeholder:text-gray-500"
             />
 
+            {statusMessage && (
+              <p className="text-red-400 text-sm mt-3">
+                {statusMessage}
+              </p>
+            )}
+
             {error && (
-              <p className="text-red-400 text-sm mt-3">{error}</p>
+              <p className="text-red-400 text-sm mt-3">
+                {error}
+              </p>
             )}
 
             <button

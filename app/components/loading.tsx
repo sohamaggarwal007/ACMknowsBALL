@@ -19,26 +19,34 @@ export default function Loading({
   const [videoReady, setVideoReady] = useState(false);
 
   useEffect(() => {
-    const video = videoRef.current;
+  const video = videoRef.current;
 
-    if (!video || !videoSrc) return;
+  if (!video || !videoSrc) return;
 
-    video.load();
+  let cancelled = false;
 
-    const startVideo = async () => {
-      try {
-        await video.play();
-      } catch (error) {
+  const startVideo = async () => {
+    try {
+      await video.play();
+    } catch (error) {
+      const playbackError = error as DOMException;
+
+      if (
+        !cancelled &&
+        playbackError.name !== "AbortError"
+      ) {
         console.error("Video autoplay failed:", error);
       }
-    };
+    }
+  };
 
-    startVideo();
+  startVideo();
 
-    return () => {
-      video.pause();
-    };
-  }, [videoSrc]);
+  return () => {
+    cancelled = true;
+    video.pause();
+  };
+}, [videoSrc]);
 
   return (
     <main

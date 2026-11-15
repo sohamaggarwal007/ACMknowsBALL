@@ -27,16 +27,16 @@ export async function GET(request: Request) {
 
   const supabase = await createClient();
 
-  // Exchange Google OAuth code for session
+  // Exchange Google OAuth code for session.
   const { error: exchangeError } =
     await supabase.auth.exchangeCodeForSession(code);
 
   if (exchangeError) {
-    console.error(exchangeError.message);
+    console.error("OAuth exchange error:", exchangeError.message);
     return redirectTo("/?status=auth-error");
   }
 
-  // Get authenticated user
+  // Get authenticated user.
   const {
     data: { user },
     error: userError,
@@ -46,23 +46,36 @@ export async function GET(request: Request) {
     return redirectTo("/?status=auth-error");
   }
 
-  const normalizedName = trainerName.toLowerCase();
+  const normalizedName = trainerName.toLowerCase().trim();
 
   // =====================================
   // NEW TRAINER
   // =====================================
 
   if (mode === "new") {
-    const { data: existingUser } = await supabase
-      .from("trainers")
-      .select("id")
-      .eq("user_id", user.id)
-      .maybeSingle();
+    // Check whether this Google account already has a trainer.
+    const { data: existingUser, error: lookupError } =
+      await supabase
+        .from("trainers")
+        .select("id")
+        .eq("user_id", user.id)
+        .maybeSingle();
 
-    if (existingUser) {
-      return redirectTo("/dashboard");
+    if (lookupError) {
+      console.error(
+        "Existing trainer lookup error:",
+        lookupError.message
+      );
+
+      return redirectTo("/?screen=new-trainer&status=registration-check-error");
     }
 
+    // Do not allow an existing trainer to register again.
+    if (existingUser) {
+      return redirectTo("/?screen=new-trainer&status=already-registered");
+    }
+
+    // Create the new trainer.
     const { error: insertError } = await supabase
       .from("trainers")
       .insert({
@@ -77,13 +90,30 @@ export async function GET(request: Request) {
       );
 
       if (insertError.code === "23505") {
-        return redirectTo("/?status=name-taken");
+        // Check whether this user was registered by another request.
+        const { data: trainerForUser, error: duplicateCheckError } =
+          await supabase
+            .from("trainers")
+            .select("id")
+            .eq("user_id", user.id)
+            .maybeSingle();
+
+        if (duplicateCheckError) {
+          console.error(duplicateCheckError.message);
+          return redirectTo("/?screen=new-trainer&status=registration-check-error");
+        }
+
+        if (trainerForUser) {
+          return redirectTo("/?screen=new-trainer&status=already-registered");
+        }
+
+        return redirectTo("/?screen=new-trainer&status=name-taken");
       }
 
-      return redirectTo("/?status=registration-error");
+      return redirectTo("/?screen=new-trainer&status=registration-error");
     }
 
-    // New trainers must choose a starter Pokemon
+    // New trainers must choose a starter Pokemon.
     return redirectTo("/choose-starter");
   }
 
@@ -101,7 +131,11 @@ export async function GET(request: Request) {
         .maybeSingle();
 
     if (trainerError) {
-      console.error(trainerError.message);
+      console.error(
+        "Existing trainer login error:",
+        trainerError.message
+      );
+
       return redirectTo("/?status=auth-error");
     }
 

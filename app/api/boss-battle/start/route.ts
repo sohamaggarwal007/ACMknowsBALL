@@ -1,7 +1,6 @@
 
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { BOSS_BATTLE_LOCKED } from "@/lib/pokemon/bossBattleAccess";
 import {
   MEWTWO_IMAGE,
   MEWTWO_MAX_HP,
@@ -11,16 +10,6 @@ import {
 } from "@/lib/pokemon/bossBattle";
 
 export async function POST(request: Request) {
-
-    if (BOSS_BATTLE_LOCKED) {
-  return NextResponse.json(
-    {
-      error: "Boss Battle is temporarily locked. Please come back later!",
-      locked: true,
-    },
-    { status: 423 }
-  );
-}
 
   try {
     const supabase = await createClient();

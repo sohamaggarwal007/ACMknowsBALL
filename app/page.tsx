@@ -18,22 +18,40 @@ export default function Home() {
   const [currentScreen, setCurrentScreen] =
     useState<GameScreen>("loading");
 
+  const [registrationStatus, setRegistrationStatus] =
+    useState<string | null>(null);
+
+  const handleLoadingComplete = () => {
+    const params = new URLSearchParams(window.location.search);
+
+    const screen = params.get("screen");
+    const status = params.get("status");
+
+    if (screen === "new-trainer" && status) {
+      setRegistrationStatus(status);
+      setCurrentScreen("new-trainer");
+
+      // Remove query parameters after reading them.
+      window.history.replaceState({}, "", "/");
+      return;
+    }
+
+    setCurrentScreen("trainer-entry");
+  };
+
   return (
     <main className="min-h-dvh w-full bg-[#142e36]">
 
       {currentScreen === "loading" && (
-        <Loading
-          onComplete={() =>
-            setCurrentScreen("trainer-entry")
-          }
-        />
+        <Loading onComplete={handleLoadingComplete} />
       )}
 
       {currentScreen === "trainer-entry" && (
         <TrainerEntry
-          onNewTrainer={() =>
-            setCurrentScreen("new-trainer")
-          }
+          onNewTrainer={() => {
+            setRegistrationStatus(null);
+            setCurrentScreen("new-trainer");
+          }}
           onExistingTrainer={() =>
             setCurrentScreen("existing-trainer")
           }
@@ -42,9 +60,11 @@ export default function Home() {
 
       {currentScreen === "new-trainer" && (
         <NewTrainer
-          onBack={() =>
-            setCurrentScreen("trainer-entry")
-          }
+          onBack={() => {
+            setRegistrationStatus(null);
+            setCurrentScreen("trainer-entry");
+          }}
+          status={registrationStatus}
         />
       )}
 
