@@ -8,7 +8,7 @@ export interface LeaderEntry {
   level: number;
 }
 
-interface LeaderboardProps {
+export interface LeaderboardProps {
   leaders?: LeaderEntry[];
 }
 
@@ -46,11 +46,15 @@ export default function Leaderboard({ leaders = [] }: LeaderboardProps) {
           {displayRows.map((item) => (
             <div
               key={item.rank}
-              className={`flex items-center justify-between rounded-full px-3 py-1.5 font-black text-xs shadow-[0_2px_0_rgba(0,0,0,0.15)] ${getRowStyle(item.rank)}`}
+              className={`flex items-center justify-between rounded-full px-3 py-1.5 font-black text-xs shadow-[0_2px_0_rgba(0,0,0,0.15)] ${getRowStyle(
+                item.rank
+              )}`}
             >
               <div className="flex items-center gap-2">
                 <span className="w-4 text-center">{item.rank}</span>
-                <span className="truncate max-w-[90px] tracking-wide">{item.username}</span>
+                <span className="truncate max-w-22.5 tracking-wide">
+                  {item.username}
+                </span>
               </div>
               <span className="font-mono text-[11px]">
                 {item.level > 0 ? `LV.${item.level}` : "---"}

@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -20,7 +19,6 @@ export default function Loading({
     const video = videoRef.current;
     if (!video) return;
 
-    // Direct property assignments for browser autoplay policies
     video.muted = true;
     video.defaultMuted = true;
     video.playsInline = true;
@@ -33,34 +31,12 @@ export default function Loading({
   const showFallback = !videoSrc || videoError;
 
   return (
-    <main className="
-      fixed inset-0 z-50
-      flex h-dvh w-screen items-center justify-center
-      overflow-hidden bg-[#79b75e]
-    ">
-      {/* GIF FALLBACK (shown if video fails or cannot be played) */}
+    <main className="fixed inset-0 z-50 flex h-dvh w-screen items-center justify-center overflow-hidden bg-[#79b75e]">
       {showFallback && (
-        <div className="
-          absolute inset-0 z-10
-          flex items-end justify-center
-          px-4 pb-5 sm:pb-8
-        ">
-          <div className="
-            w-full max-w-145
-            border-4 border-[#273b39]
-            bg-[#142e36] p-1.25
-            shadow-[0_5px_0_#101d26,0_8px_0_rgba(0,0,0,0.2)]
-          ">
-            <div className="
-              flex flex-col items-center justify-center
-              border-[3px] border-[#e6d8b5]
-              px-5 py-5 sm:px-8 sm:py-6
-            ">
-              <div className="
-                flex w-full items-center justify-between gap-2
-                rounded-2xl border-[#e6d8b5]
-                border-b-2 border-l-2 border-r-2 p-2
-              ">
+        <div className="absolute inset-0 z-10 flex items-end justify-center px-4 pb-5 sm:pb-8">
+          <div className="w-full max-w-145 border-4 border-[#273b39] bg-[#142e36] p-1.25 shadow-[0_5px_0_#101d26,0_8px_0_rgba(0,0,0,0.2)]">
+            <div className="flex flex-col items-center justify-center border-[3px] border-[#e6d8b5] px-5 py-5 sm:px-8 sm:py-6">
+              <div className="flex w-full items-center justify-between gap-2 rounded-2xl border-[#e6d8b5] border-b-2 border-l-2 border-r-2 p-2">
                 <span className="text-xs font-bold tracking-wider text-[#15A6DD]">
                   ACM THAPAR
                 </span>
@@ -79,12 +55,7 @@ export default function Loading({
                 className="mt-3 h-32 w-32 select-none object-contain [image-rendering:pixelated]"
               />
 
-              <h1 className="
-                mt-2 select-none text-center font-black
-                text-[clamp(22px,4vw,36px)]
-                tracking-[-0.06em] text-[#f5edda]
-                [text-shadow:2px_2px_0_#63716a]
-              ">
+              <h1 className="mt-2 select-none text-center font-black text-[clamp(22px,4vw,36px)] tracking-[-0.06em] text-[#f5edda] [text-shadow:2px_2px_0_#63716a]">
                 NOW LOADING
                 <span className="text-[#15A6DD]">
                   <span className="animate-[pulse_1.5s_infinite_0s]">.</span>
@@ -97,10 +68,7 @@ export default function Loading({
                 {[0, 1, 2].map((ball) => (
                   <div
                     key={ball}
-                    className="
-                      h-7 w-7 rounded-full border-2 border-[#18242b]
-                      animate-bounce shadow-[0_2px_3px_rgba(0,0,0,0.25)]
-                    "
+                    className="h-7 w-7 rounded-full border-2 border-[#18242b] animate-bounce shadow-[0_2px_3px_rgba(0,0,0,0.25)]"
                     style={{
                       backgroundImage:
                         "radial-gradient(circle, white 0 18%, #18242b 19% 29%, transparent 30%), linear-gradient(to bottom, #e84343 0 46%, #18242b 46% 54%, white 54% 100%)",
@@ -115,7 +83,6 @@ export default function Loading({
         </div>
       )}
 
-      {/* VIDEO ANIMATION */}
       {videoSrc && !videoError && (
         <video
           ref={videoRef}

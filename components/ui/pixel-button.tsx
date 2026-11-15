@@ -4,7 +4,7 @@ import React, { ReactNode } from "react";
 
 export type PixelButtonVariant = "magenta" | "yellow" | "green" | "blue" | "locked";
 
-interface PixelButtonProps {
+export interface PixelButtonProps {
   children: ReactNode;
   variant?: PixelButtonVariant;
   onClick?: () => void;
@@ -107,7 +107,7 @@ export default function PixelButton({
         `}
       />
 
-      {/* Button Text (NO emojis) */}
+      {/* Button Text */}
       <span className={`relative z-10 ${styles.textColor} drop-shadow-[1px_1px_0_rgba(0,0,0,0.8)]`}>
         {children}
       </span>
