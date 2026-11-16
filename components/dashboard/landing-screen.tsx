@@ -6,6 +6,7 @@ import { useLogout } from "@/lib/hooks/use-logout";
 import PixelButton from "@/components/ui/pixel-button";
 import Leaderboard from "./leaderboard";
 import OnboardingWizard from "./onboarding-wizard";
+import InventoryModal from "./inventory-modal";
 
 interface PlayerProfile {
   id?: string;
@@ -22,6 +23,7 @@ export default function LandingScreen() {
   const [playerProfile, setPlayerProfile] = useState<PlayerProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
+  const [isShopOpen, setIsShopOpen] = useState(false);
 
   // Check /api/user/me on mount
   useEffect(() => {
@@ -167,7 +169,11 @@ export default function LandingScreen() {
         </section>
 
         <footer className="fixed bottom-4 left-0 right-0 z-30 flex items-center justify-between px-6 sm:px-12 md:px-16">
-          <PixelButton variant="yellow" size="lg">
+          <PixelButton
+            variant="yellow"
+            size="lg"
+            onClick={() => setIsShopOpen(true)}
+          >
             SHOP
           </PixelButton>
           <PixelButton variant="magenta" size="xl">
@@ -177,6 +183,18 @@ export default function LandingScreen() {
             BOSS
           </PixelButton>
         </footer>
+
+        {/* Pokémon Market / Inventory Modal */}
+        <InventoryModal
+          isOpen={isShopOpen}
+          onClose={() => setIsShopOpen(false)}
+          coins={displayCoins}
+          onCoinsChange={(newCoins) =>
+            setPlayerProfile((prev) =>
+              prev ? { ...prev, coins: newCoins } : null
+            )
+          }
+        />
       </div>
     </main>
   );

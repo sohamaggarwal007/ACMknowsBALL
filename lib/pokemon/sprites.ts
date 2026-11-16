@@ -4,7 +4,7 @@
  */
 
 export const POKEMON_SPRITE_BASE_URL =
-  "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-viii/sword-shield";
+  "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-ix/scarlet-violet";
 
 export const ITEM_SPRITE_BASE_URL =
   "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/dream-world";
@@ -29,6 +29,9 @@ export function formatAssetSlug(name: string): string {
  * Example: getPokemonSpriteUrl(1) -> ".../sword-shield/1.webp"
  */
 export function getPokemonSpriteUrl(id: number | string): string {
+  if (typeof id === "string" && (id.startsWith("http://") || id.startsWith("https://") || id.startsWith("/"))) {
+    return id;
+  }
   const numericId = typeof id === "string" ? id.trim() : id;
   return `${POKEMON_SPRITE_BASE_URL}/${numericId}.webp`;
 }

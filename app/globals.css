@@ -10,6 +10,15 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-pixelify-sans);
   --font-mono: var(--font-geist-mono);
+  --font-press-start: var(--font-press-start);
+}
+
+.font-press-start {
+  font-family: var(--font-press-start), monospace;
+}
+
+.font-pixelify {
+  font-family: var(--font-pixelify-sans), sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
