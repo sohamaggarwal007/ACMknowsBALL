@@ -1,13 +1,13 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import Image from "next/image";
 import PixelButton from "@/components/ui/pixel-button";
+import PokemonSprite from "@/components/ui/pokemon-sprite";
 import type { StarterPokemonRecord } from "@/lib/services/pokemon.service";
 
 interface OnboardingWizardProps {
   isOpen: boolean;
-  onSuccess: (player: { game_tag: string; coins: number }) => void;
+  onSuccess: (player: { game_tag: string; coins?: number }) => void;
   onSignOut: () => void;
 }
 
@@ -312,24 +312,12 @@ export default function OnboardingWizard({
 
                         {/* Pokemon Sprite / Image */}
                         <div className="relative h-24 w-24 sm:h-28 sm:w-28 flex items-center justify-center">
-                          {poke.sprite_url ? (
-                            <Image
-                              src={poke.sprite_url}
-                              alt={poke.name}
-                              width={112}
-                              height={112}
-                              unoptimized
-                              className="h-full w-full object-contain [image-rendering:pixelated] drop-shadow-[0_6px_6px_rgba(0,0,0,0.6)] group-hover:scale-110 transition-transform duration-150"
-                            />
-                          ) : (
-                            <div
-                              className="h-16 w-16 rounded-full border-2 border-[#18242b] shadow-[0_3px_0_#000]"
-                              style={{
-                                backgroundImage:
-                                  "radial-gradient(circle, white 0 18%, #18242b 19% 29%, transparent 30%), linear-gradient(to bottom, #e84343 0 46%, #18242b 46% 54%, white 54% 100%)",
-                              }}
-                            />
-                          )}
+                          <PokemonSprite
+                            pokemonId={poke.id}
+                            name={poke.name}
+                            size={112}
+                            className="h-full w-full drop-shadow-[0_6px_6px_rgba(0,0,0,0.6)] group-hover:scale-110 transition-transform duration-150"
+                          />
                         </div>
 
                         {/* Pokemon Name */}

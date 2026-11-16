@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { handlePostgresError } from "@/lib/api/errors";
+import { getPokemonSpriteUrl } from "@/lib/pokemon/sprites";
 
 export interface AssignPokemonParams {
 	userId: string;
@@ -23,8 +24,9 @@ export interface UserPokemonRecord {
 	nickname: string | null;
 	level: number;
 	xp: number;
+	current_hp: number;
 	is_active: boolean;
-	acquired_at: string;
+	acquired_at?: string;
 	moves?: UserPokemonMove[];
 }
 
@@ -98,95 +100,36 @@ export async function getStarterPokemons(
 		speed: p.speed,
 		type1: p.type1?.name ?? null,
 		type2: p.type2?.name ?? null,
-		sprite_url: p.sprite_url,
+		sprite_url: p.sprite_url || getPokemonSpriteUrl(p.id),
 	}));
 }
 
 /**
  * Assigns a Pokemon to a user and sets up its initial unlocked moves.
+ * Uses the atomic PostgreSQL RPC `assign_starter_pokemon`.
  */
 export async function assignPokemonToUser(
 	supabase: SupabaseClient,
 	params: AssignPokemonParams,
 ): Promise<{ data: UserPokemonRecord | null; error: Error | null }> {
 	try {
-		const level = params.level ?? 1;
-		const xp = params.xp ?? 0;
-		const isActive = params.isActive ?? false;
+		const numericPokemonId =
+			typeof params.pokemonId === "string"
+				? parseInt(params.pokemonId, 10)
+				: params.pokemonId;
 
-		// 1. Insert into public.user_pokemon
-		const { data: userPokemon, error: insertError } = await supabase
-			.from("user_pokemon")
-			.insert({
-				user_id: params.userId,
-				pokemon_id: params.pokemonId,
-				nickname: params.nickname ?? null,
-				level,
-				xp,
-				is_active: isActive,
-			})
-			.select()
-			.single();
+		const { data, error } = await supabase.rpc("assign_starter_pokemon", {
+			p_pokemon_id: numericPokemonId,
+			p_nickname: params.nickname ?? null,
+			p_user_id: params.userId ?? null,
+		});
 
-		if (insertError || !userPokemon) {
-			return {
-				data: null,
-				error: insertError
-					? new Error(insertError.message)
-					: new Error("Failed to insert user pokemon"),
-			};
-		}
-
-		// 2. Fetch and assign initial moves available at this Pokemon's level
-		let assignedMoves: UserPokemonMove[] = [];
-
-		const { data: initialAttacks } = await supabase
-			.from("pokemon_attacks")
-			.select(
-				`
-        attack_id,
-        unlock_level,
-        attacks:attacks (
-          id,
-          pp
-        )
-      `,
-			)
-			.eq("pokemon_id", params.pokemonId)
-			.lte("unlock_level", level)
-			.order("unlock_level", { ascending: true })
-			.limit(4);
-
-		if (initialAttacks && initialAttacks.length > 0) {
-			const movesToInsert = initialAttacks.map((item, index) => {
-				const attackInfo = item.attacks as { pp?: number } | null;
-				return {
-					user_pokemon_id: userPokemon.id,
-					attack_id: item.attack_id,
-					current_pp: attackInfo?.pp ?? 20,
-					slot: index + 1,
-				};
-			});
-
-			const { data: insertedMoves, error: movesError } = await supabase
-				.from("user_pokemon_moves")
-				.insert(movesToInsert)
-				.select();
-
-			if (!movesError && insertedMoves) {
-				assignedMoves = insertedMoves.map((m) => ({
-					attack_id: m.attack_id,
-					slot: m.slot,
-					current_pp: m.current_pp,
-				}));
-			}
+		if (error) {
+			return { data: null, error: handlePostgresError(error) };
 		}
 
 		return {
-			data: {
-				...userPokemon,
-				moves: assignedMoves,
-			},
+			data: data as UserPokemonRecord,
 			error: null,
 		};
 	} catch (err: unknown) {

@@ -68,11 +68,11 @@ export default function LandingScreen() {
 
   const handleOnboardingSuccess = (newPlayer: {
     game_tag: string;
-    coins: number;
+    coins?: number;
   }) => {
     setPlayerProfile({
       game_tag: newPlayer.game_tag,
-      coins: newPlayer.coins,
+      coins: newPlayer.coins ?? 100,
       onboarding: true,
     });
     setNeedsOnboarding(false);

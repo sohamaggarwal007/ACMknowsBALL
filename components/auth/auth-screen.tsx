@@ -135,7 +135,7 @@ export default function AuthScreen() {
 
         {/* Auth Card */}
         <div className="w-full rounded-2xl border-4 border-[#3e1d08] bg-[#6d3b14] p-2.5 shadow-[0_8px_0_#2b1203,0_16px_28px_rgba(0,0,0,0.6)] mt-2">
-          <div className="rounded-xl border-2 border-[#8b4513] bg-gradient-to-b from-[#8f4e20] to-[#6a3411] p-6 sm:p-8 text-center">
+          <div className="rounded-xl border-2 border-[#8b4513] bg-linear-to-b from-[#8f4e20] to-[#6a3411] p-6 sm:p-8 text-center">
             {/* Pokeball decorative icon */}
             <div className="mx-auto mb-4 flex items-center justify-center">
               <div
