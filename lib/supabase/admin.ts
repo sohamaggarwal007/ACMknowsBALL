@@ -12,14 +12,10 @@ export function createAdminClient() {
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const secretKey =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.SECRET_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SECRET_KEY;
 
   if (!supabaseUrl || !secretKey) {
-    throw new Error(
-      "Missing Supabase credentials. Please ensure NEXT_PUBLIC_SUPABASE_URL is set."
-    );
+    return null;
   }
 
   return createClient(supabaseUrl, secretKey, {

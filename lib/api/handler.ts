@@ -28,12 +28,8 @@ export async function requireAuth() {
   if (!user) {
     throw new UnauthorizedError();
   }
-  let adminSupabase = supabase;
-  try {
-    adminSupabase = createAdminClient();
-  } catch (err) {
-    console.warn("[requireAuth] Falling back to user supabase client:", err);
-  }
+  const adminClient = createAdminClient();
+  const adminSupabase = adminClient || supabase;
   return { supabase, user, adminSupabase };
 }
 
