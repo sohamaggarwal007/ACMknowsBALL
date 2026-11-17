@@ -398,7 +398,7 @@ export default function LandingScreen() {
           coins={displayCoins}
           ownedPokemonIds={
             playerProfile?.team
-              ?.map((p) => Number(p.pokemon?.id || p.pokemon_id))
+              ?.map((p) => String(p.pokemon?.id || p.pokemon_id))
               .filter(Boolean) || []
           }
           onCoinsChange={(newCoins) =>

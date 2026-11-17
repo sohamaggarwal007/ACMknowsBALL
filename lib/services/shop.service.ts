@@ -11,20 +11,18 @@ export interface ShopPokemonItem {
   defense: number;
   speed: number;
   price: number;
-  sprite_url: string;
-  orbLetter: string;
-  orbGradient: string;
+  rarity: string;
 }
 
 export interface ShopItemRecord {
   id: string;
   name: string;
-  category: "potion" | "stone" | "gem";
+  category: string;
   price: number;
   description: string;
-  sprite_url: string;
-  effect_type: "heal" | "evolve" | "boost_atk" | "boost_def" | "boost_spd";
-  effect_value: number;
+  sprite_url: string; // Stored ONLY as ID/slug (e.g. "potion", "fire-stone"), never full URL
+  effect_type: string;
+  effect_value: number | string;
   effects?: {
     pokemon_name: string;
     target_pokemon_name: string;
@@ -32,52 +30,24 @@ export interface ShopItemRecord {
   }[];
 }
 
-export interface ShopCatalogResult {
-  pokemon: ShopPokemonItem[];
-  potions: ShopItemRecord[];
-  stones: ShopItemRecord[];
-  gems: ShopItemRecord[];
-  rotationWindow: number;
-  rotationIntervalMinutes: number;
-  minutesUntilRotation: number;
-}
-
-const TYPE_GRADIENTS: Record<string, string> = {
-  fire: "radial-gradient(circle at 35% 30%, #fca5a5 0%, #ef4444 40%, #b91c1c 80%, #7f1d1d 100%)",
-  water: "radial-gradient(circle at 35% 30%, #93c5fd 0%, #3b82f6 40%, #1d4ed8 80%, #1e3a8a 100%)",
-  grass: "radial-gradient(circle at 35% 30%, #86efac 0%, #22c55e 40%, #15803d 80%, #14532d 100%)",
-  electric: "radial-gradient(circle at 35% 30%, #fef08a 0%, #eab308 40%, #a16207 80%, #713f12 100%)",
-  ghost: "radial-gradient(circle at 35% 30%, #d8b4fe 0%, #9333ea 40%, #6b21a8 80%, #3b0764 100%)",
-  psychic: "radial-gradient(circle at 35% 30%, #f472b6 0%, #ec4899 40%, #be185d 80%, #831843 100%)",
-  dragon: "radial-gradient(circle at 35% 30%, #a5b4fc 0%, #6366f1 40%, #3730a3 80%, #1e1b4b 100%)",
-  normal: "radial-gradient(circle at 35% 30%, #e2e8f0 0%, #94a3b8 40%, #475569 80%, #1e293b 100%)",
-};
-
 /**
- * Returns the dynamic store catalog from public.shop_pokemon and public.shop_items.
- * Pure dynamic data straight from the database.
+ * Fetches available Pokemon directly from public.shop_pokemon joined with public.pokemon.
+ * Pure dynamic data straight from the database per schema.md.
  */
-export async function getShopCatalog(supabase: SupabaseClient): Promise<ShopCatalogResult> {
-  const now = Date.now();
-  const rotationPeriodMs = 30 * 60 * 1000;
-  const rotationWindow = Math.floor(now / rotationPeriodMs);
-  const nextRotationMs = (rotationWindow + 1) * rotationPeriodMs;
-  const minutesUntilRotation = Math.max(1, Math.ceil((nextRotationMs - now) / 60000));
-
-  const rotatedPokemon: ShopPokemonItem[] = [];
-
-  // Fetch types map
+export async function getShopPokemon(supabase: SupabaseClient): Promise<ShopPokemonItem[]> {
+  // 1. Fetch types map
   const { data: typesData } = await supabase.from("pokemon_types").select("id, name");
   const typeMap = new Map<number, string>((typesData || []).map((t: any) => [Number(t.id), t.name]));
 
-  // 1. Try fetching from public.shop_pokemon table (new schema)
-  const { data: shopPokemonRows } = await supabase
+  // 2. Fetch from shop_pokemon table joined with pokemon
+  const { data: shopPokemonRows, error } = await supabase
     .from("shop_pokemon")
     .select(`
       id,
       pokemon_id,
       price,
       is_available,
+      rarity,
       pokemon:pokemon (
         id,
         name,
@@ -92,111 +62,77 @@ export async function getShopCatalog(supabase: SupabaseClient): Promise<ShopCata
         type2_id
       )
     `)
-    .eq("is_available", true);
+    .eq("is_available", true)
+    .order("price", { ascending: true });
 
-  if (shopPokemonRows && shopPokemonRows.length > 0) {
-    for (const row of shopPokemonRows) {
-      const p = (row as any).pokemon;
-      if (!p) continue;
-      const pokedexNum =
-        typeof p.sprite_url === "number"
-          ? p.sprite_url
-          : parseInt(String(p.sprite_url), 10) || 1;
+  if (error) {
+    throw error;
+  }
 
-      const type1 = (p.type1_id ? typeMap.get(Number(p.type1_id)) : "normal")?.toLowerCase() || "normal";
-      const types = [(p.type1_id ? typeMap.get(Number(p.type1_id)) || "NORMAL" : "NORMAL").toUpperCase()];
-      if (p.type2_id && typeMap.has(Number(p.type2_id))) {
-        types.push((typeMap.get(Number(p.type2_id))!).toUpperCase());
-      }
+  const result: ShopPokemonItem[] = [];
 
-      const rawPrice = Number(row.price);
-      // Ensure price is reasonably affordable (20-35 coins)
-      const price = rawPrice > 0 ? rawPrice : 25;
+  for (const row of (shopPokemonRows || []) as any[]) {
+    const p = row.pokemon;
+    if (!p) continue;
 
-      rotatedPokemon.push({
-        id: p.id,
-        pokedex_id: pokedexNum,
-        name: p.name.toUpperCase(),
-        types,
-        hp: p.hp || 50,
-        attack: p.attack || 50,
-        defense: p.defense || 50,
-        speed: p.speed || 50,
-        price,
-        sprite_url: getPokemonSpriteUrl(pokedexNum),
-        orbLetter: p.name.charAt(0).toUpperCase(),
-        orbGradient: TYPE_GRADIENTS[type1] || TYPE_GRADIENTS.normal,
-      });
+    const pokedexNum =
+      typeof p.sprite_url === "number"
+        ? p.sprite_url
+        : parseInt(String(p.sprite_url), 10) || 1;
+
+    const types = [(p.type1_id ? typeMap.get(Number(p.type1_id)) || "NORMAL" : "NORMAL").toUpperCase()];
+    if (p.type2_id && typeMap.has(Number(p.type2_id))) {
+      types.push((typeMap.get(Number(p.type2_id))!).toUpperCase());
     }
-  } else {
-    // Dynamic fallback when shop_pokemon is awaiting rows: fetch non-starter Pokémon from pokemon table
-    const { data: allPokemon } = await supabase
-      .from("pokemon")
-      .select(`
-        id,
-        name,
-        hp,
-        attack,
-        defense,
-        special_attack,
-        special_defense,
-        speed,
-        sprite_url,
-        type1_id,
-        type2_id
-      `)
-      .eq("isstarter", false);
 
-    const pool = allPokemon || [];
-    if (pool.length > 0) {
-      const targetCount = Math.min(24, pool.length);
-      const indices = new Set<number>();
-      let seed = rotationWindow;
-      while (indices.size < targetCount) {
-        seed = (seed * 9301 + 49297) % 233280;
-        const index = Math.floor((seed / 233280) * pool.length);
-        indices.add(index);
-      }
+    result.push({
+      id: p.id,
+      pokedex_id: pokedexNum,
+      name: p.name.toUpperCase(),
+      types,
+      hp: p.hp || 50,
+      attack: p.attack || 50,
+      defense: p.defense || 50,
+      speed: p.speed || 50,
+      price: Number(row.price), // Actual database price
+      rarity: (row.rarity || "common").toLowerCase(),
+    });
+  }
 
-      for (const idx of indices) {
-        const p = pool[idx];
-        const pokedexNum =
-          typeof p.sprite_url === "number"
-            ? p.sprite_url
-            : parseInt(String(p.sprite_url), 10) || (idx + 1);
+  return result;
+}
 
-        const type1 = (p.type1_id ? typeMap.get(Number(p.type1_id)) : "normal")?.toLowerCase() || "normal";
-        const types = [(p.type1_id ? typeMap.get(Number(p.type1_id)) || "NORMAL" : "NORMAL").toUpperCase()];
-        if (p.type2_id && typeMap.has(Number(p.type2_id))) {
-          types.push((typeMap.get(Number(p.type2_id))!).toUpperCase());
-        }
+/**
+ * Fetches available items directly from public.shop_items joined with public.items,
+ * with evolution targets dynamically mapped from public.evolution_conditions.
+ */
+export async function getShopItems(supabase: SupabaseClient): Promise<ShopItemRecord[]> {
+  // Fetch evolution conditions to attach evolution targets to stones
+  const { data: evoConditions } = await supabase
+    .from("evolution_conditions")
+    .select(`
+      required_item_id,
+      evolution:pokemon_evolutions (
+        from:pokemon!from_pokemon_id(name),
+        to:pokemon!to_pokemon_id(name)
+      )
+    `)
+    .not("required_item_id", "is", null);
 
-        const statTotal = (p.hp || 50) + (p.attack || 50) + (p.defense || 50) + (p.speed || 50);
-        // Affordable pricing: 20-35 coins per Pokémon so players can buy with 100 coins
-        const price = Math.min(35, Math.max(20, Math.round(statTotal / 12)));
-
-        rotatedPokemon.push({
-          id: p.id,
-          pokedex_id: pokedexNum,
-          name: p.name.toUpperCase(),
-          types,
-          hp: p.hp || 50,
-          attack: p.attack || 50,
-          defense: p.defense || 50,
-          speed: p.speed || 50,
-          price,
-          sprite_url: getPokemonSpriteUrl(pokedexNum),
-          orbLetter: p.name.charAt(0).toUpperCase(),
-          orbGradient: TYPE_GRADIENTS[type1] || TYPE_GRADIENTS.normal,
-        });
-      }
+  const evoMap = new Map<string, { pokemon_name: string; target_pokemon_name: string }[]>();
+  if (evoConditions) {
+    for (const row of evoConditions as any[]) {
+      if (!row.required_item_id || !row.evolution) continue;
+      const fromName = row.evolution.from?.name;
+      const toName = row.evolution.to?.name;
+      if (!fromName || !toName) continue;
+      const list = evoMap.get(row.required_item_id) || [];
+      list.push({ pokemon_name: fromName, target_pokemon_name: toName });
+      evoMap.set(row.required_item_id, list);
     }
   }
 
-  // 2. Fetch items from public.shop_items joining public.items
-  const itemsList: ShopItemRecord[] = [];
-
-  const { data: dbShopItems } = await supabase
+  const { data: dbShopItems, error } = await supabase
     .from("shop_items")
     .select(`
       id,
@@ -213,124 +149,85 @@ export async function getShopCatalog(supabase: SupabaseClient): Promise<ShopCata
         sprite_url
       )
     `)
-    .eq("is_available", true);
+    .eq("is_available", true)
+    .order("price", { ascending: true });
 
-  if (dbShopItems && dbShopItems.length > 0) {
-    for (const row of dbShopItems) {
-      const it = (row as any).item;
-      if (!it) continue;
-      const effectObj = it.effect || {};
-      itemsList.push({
-        id: it.id,
-        name: it.name,
-        category: (it.category || "potion") as any,
-        price: Number(row.price),
-        description: it.description || "",
-        sprite_url: it.sprite_url || "",
-        effect_type: effectObj.type || "heal",
-        effect_value: Number(effectObj.value || 0),
-        effects: effectObj.effects || [],
-      });
-    }
-  } else {
-    // Dynamic query from public.items if shop_items has no configured rows yet
-    const { data: rawItems } = await supabase
-      .from("items")
-      .select("*");
-
-    if (rawItems && rawItems.length > 0) {
-      for (const it of rawItems) {
-        const effectObj = it.effect || {};
-        itemsList.push({
-          id: it.id,
-          name: it.name,
-          category: (it.category || "potion") as any,
-          price: 50, // default fallback price
-          description: it.description || "",
-          sprite_url: it.sprite_url || "",
-          effect_type: effectObj.type || "heal",
-          effect_value: Number(effectObj.value || 0),
-          effects: effectObj.effects || [],
-        });
-      }
-    }
+  if (error) {
+    throw error;
   }
 
-  return {
-    pokemon: rotatedPokemon,
-    potions: itemsList.filter((i) => i.category === "potion"),
-    stones: itemsList.filter((i) => i.category === "stone"),
-    gems: itemsList.filter((i) => i.category === "gem"),
-    rotationWindow,
-    rotationIntervalMinutes: 30,
-    minutesUntilRotation,
-  };
+  const itemsList: ShopItemRecord[] = [];
+
+  for (const row of (dbShopItems || []) as any[]) {
+    const it = row.item;
+    if (!it || !it.id) continue;
+    const effectObj = it.effect || {};
+    const evos = evoMap.get(it.id);
+
+    // sprite_url ONLY stores item slug / ID (e.g. "potion", "fire-stone"), never full URL
+    const spriteId = it.sprite_url
+      ? String(it.sprite_url).replace(/^https?:\/\/[^\/]+\/(?:[^\/]+\/)*([^\/\.]+)(?:\.\w+)?$/, "$1")
+      : it.name.toLowerCase().replace(/\s+/g, "-");
+
+    const effectValue =
+      effectObj.amount !== undefined
+        ? effectObj.amount
+        : effectObj.hp_percentage !== undefined
+        ? effectObj.hp_percentage
+        : effectObj.value !== undefined
+        ? effectObj.value
+        : 0;
+
+    itemsList.push({
+      id: it.id,
+      name: it.name,
+      category: it.category || "potion",
+      price: Number(row.price),
+      description: it.description || "",
+      sprite_url: spriteId,
+      effect_type: effectObj.type || it.category || "heal",
+      effect_value: effectValue,
+      effects: evos || effectObj.effects || [],
+    });
+  }
+
+  return itemsList;
 }
 
 /**
- * Purchases a Pokémon or Item, verifies balance, deducts coins, and updates DB.
- * Pure dynamic data driven operations.
+ * Purchases a Pokémon from public.shop_pokemon, adds to user_pokemon, and assigns initial attacks.
  */
-export async function processPurchase(
+export async function buyShopPokemon(
   supabase: SupabaseClient,
   userId: string,
-  purchase: {
-    type: "pokemon" | "item";
-    itemId: string;
-    price: number;
-  }
+  pokemonId: string,
+  customPrice?: number
 ) {
-  if (purchase.type === "pokemon") {
-    // 1. Try secure atomic SECURITY DEFINER RPC first
-    const { data: rpcData, error: rpcError } = await supabase.rpc(
-      "buy_shop_pokemon",
-      { p_pokemon_id: purchase.itemId }
-    );
+  // 1. Try secure atomic SECURITY DEFINER RPC first
+  const { data: rpcData, error: rpcError } = await supabase.rpc(
+    "buy_shop_pokemon",
+    { p_pokemon_id: pokemonId }
+  );
 
-    if (!rpcError && rpcData?.success) {
-      return {
-        success: true,
-        coins: rpcData.coins,
-        pokemon: { id: rpcData.user_pokemon_id, name: rpcData.pokemon_name },
-      };
-    }
-
-    if (
-      rpcError &&
-      rpcError.message &&
-      !rpcError.message.includes("function") &&
-      !rpcError.message.includes("schema cache") &&
-      !rpcError.message.includes("forbidden")
-    ) {
-      throw new Error(rpcError.message);
-    }
-  } else {
-    // 1. Try secure atomic SECURITY DEFINER RPC first
-    const { data: rpcData, error: rpcError } = await supabase.rpc(
-      "buy_shop_item",
-      { p_item_id: purchase.itemId }
-    );
-
-    if (!rpcError && rpcData?.success) {
-      return {
-        success: true,
-        coins: rpcData.coins,
-        itemId: rpcData.item_id,
-      };
-    }
-
-    if (
-      rpcError &&
-      rpcError.message &&
-      !rpcError.message.includes("function") &&
-      !rpcError.message.includes("schema cache") &&
-      !rpcError.message.includes("forbidden")
-    ) {
-      throw new Error(rpcError.message);
-    }
+  if (!rpcError && rpcData?.success) {
+    return {
+      success: true,
+      coins: rpcData.coins,
+      pokemon: { id: rpcData.user_pokemon_id, name: rpcData.pokemon_name },
+    };
   }
 
-  // 1. Verify user record and coins
+  if (
+    rpcError &&
+    rpcError.message &&
+    !rpcError.message.includes("function") &&
+    !rpcError.message.includes("schema cache") &&
+    !rpcError.message.includes("forbidden")
+  ) {
+    throw new Error(rpcError.message);
+  }
+
+  // 2. Verify user record and coins
   const { data: userRow, error: userError } = await supabase
     .from("users")
     .select("coins")
@@ -343,208 +240,260 @@ export async function processPurchase(
 
   const currentCoins = Number(userRow.coins ?? 0);
 
-  if (purchase.type === "pokemon") {
-    // Determine authoritative price from shop_pokemon if configured
-    let price = purchase.price;
-    const { data: shopPoke } = await supabase
-      .from("shop_pokemon")
-      .select("price")
-      .eq("pokemon_id", purchase.itemId)
-      .eq("is_available", true)
-      .maybeSingle();
+  // 3. Determine authoritative price directly from shop_pokemon in DB
+  const { data: shopPoke, error: priceError } = await supabase
+    .from("shop_pokemon")
+    .select("price")
+    .eq("pokemon_id", pokemonId)
+    .eq("is_available", true)
+    .maybeSingle();
 
-    if (shopPoke && typeof shopPoke.price === "number" && shopPoke.price > 0) {
-      price = Number(shopPoke.price);
-    } else {
-      const { data: pokeBase } = await supabase
-        .from("pokemon")
-        .select("hp, attack, defense, speed")
-        .eq("id", purchase.itemId)
-        .maybeSingle();
+  if (priceError || !shopPoke || typeof shopPoke.price !== "number") {
+    throw new Error("Pokémon is currently unavailable in the shop.");
+  }
 
-      if (pokeBase) {
-        const statTotal = (pokeBase.hp || 50) + (pokeBase.attack || 50) + (pokeBase.defense || 50) + (pokeBase.speed || 50);
-        price = Math.min(35, Math.max(20, Math.round(statTotal / 12)));
-      } else {
-        price = Math.min(35, Math.max(20, price || 25));
-      }
+  const price = Number(shopPoke.price);
+
+  if (currentCoins < price) {
+    throw new Error(`Insufficient coins! You have ${currentCoins} coins, but need ${price}.`);
+  }
+
+  // 4. Check max 6 Pokemon limit
+  const { count } = await supabase
+    .from("user_pokemon")
+    .select("*", { count: "exact", head: true })
+    .eq("user_id", userId);
+
+  if ((count ?? 0) >= 6) {
+    throw new Error(
+      "Your deck already has 6 Pokémon (maximum limit)! You can only hold 6 Pokémon at a time, and choose 3 to battle."
+    );
+  }
+
+  // 5. Check duplicate ownership
+  const { data: alreadyOwned } = await supabase
+    .from("user_pokemon")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("pokemon_id", pokemonId)
+    .limit(1);
+
+  if (alreadyOwned && alreadyOwned.length > 0) {
+    throw new Error("You already own this Pokémon in your deck!");
+  }
+
+  // 6. Check active count to auto-activate if under 3
+  const { count: activeCount } = await supabase
+    .from("user_pokemon")
+    .select("*", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("is_active", true);
+
+  const autoActivate = (activeCount ?? 0) < 3;
+
+  // 7. Fetch species base HP
+  const { data: pokeBase } = await supabase
+    .from("pokemon")
+    .select("id, name, hp")
+    .eq("id", pokemonId)
+    .maybeSingle();
+
+  const initialHp = pokeBase?.hp ?? 100;
+  const newCoins = currentCoins - price;
+
+  // 8. Deduct coins from users table
+  const { error: coinUpdateError } = await supabase
+    .from("users")
+    .update({ coins: newCoins, updated_at: new Date().toISOString() })
+    .eq("id", userId);
+
+  if (coinUpdateError) {
+    const { error: rpcErr } = await supabase.rpc("deduct_user_coins", {
+      p_user_id: userId,
+      p_amount: price,
+    });
+    if (rpcErr) {
+      throw new Error(coinUpdateError.message || rpcErr.message || "Failed to update coin balance");
     }
+  }
 
-    if (currentCoins < price) {
-      throw new Error(`Insufficient coins! You have ${currentCoins} coins, but need ${price}.`);
+  // 9. Insert newly acquired Pokémon into user_pokemon
+  const { data: newPoke, error: assignError } = await supabase
+    .from("user_pokemon")
+    .insert({
+      user_id: userId,
+      pokemon_id: pokemonId,
+      nickname: null,
+      level: 5,
+      xp: 0,
+      is_active: autoActivate,
+      current_hp: initialHp,
+      bonus_attack: 0,
+      bonus_defense: 0,
+      bonus_speed: 0,
+      acquired_at: new Date().toISOString(),
+    })
+    .select()
+    .maybeSingle();
+
+  if (assignError || !newPoke) {
+    throw new Error(assignError?.message || "Failed to add Pokémon to collection");
+  }
+
+  // 10. Assign initial moves from pokemon_attacks if present
+  const { data: initialAttacks } = await supabase
+    .from("pokemon_attacks")
+    .select("attack_id, unlock_level, attacks(id, name, pp, damage)")
+    .eq("pokemon_id", pokemonId)
+    .lte("unlock_level", 5)
+    .order("unlock_level", { ascending: true })
+    .limit(4);
+
+  if (initialAttacks && initialAttacks.length > 0) {
+    const movesToInsert = initialAttacks.map((item: any, idx: number) => ({
+      user_pokemon_id: newPoke.id,
+      attack_id: item.attack_id,
+      current_pp: item.attacks?.pp ?? 20,
+      slot: idx + 1,
+    }));
+    await supabase.from("user_pokemon_moves").insert(movesToInsert);
+  }
+
+  return {
+    success: true,
+    coins: newCoins,
+    pokemon: newPoke,
+  };
+}
+
+/**
+ * Purchases an Item from public.shop_items and increments or adds to public.user_items.
+ */
+export async function buyShopItem(
+  supabase: SupabaseClient,
+  userId: string,
+  itemId: string,
+  customPrice?: number
+) {
+  // 1. Try secure atomic SECURITY DEFINER RPC first
+  const { data: rpcData, error: rpcError } = await supabase.rpc(
+    "buy_shop_item",
+    { p_item_id: itemId }
+  );
+
+  if (!rpcError && rpcData?.success) {
+    return {
+      success: true,
+      coins: rpcData.coins,
+      itemId: rpcData.item_id,
+    };
+  }
+
+  if (
+    rpcError &&
+    rpcError.message &&
+    !rpcError.message.includes("function") &&
+    !rpcError.message.includes("schema cache") &&
+    !rpcError.message.includes("forbidden")
+  ) {
+    throw new Error(rpcError.message);
+  }
+
+  // 2. Verify user record and coins
+  const { data: userRow, error: userError } = await supabase
+    .from("users")
+    .select("coins")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (userError || !userRow) {
+    throw new Error("User record not found");
+  }
+
+  const currentCoins = Number(userRow.coins ?? 0);
+
+  // 3. Authoritative price from shop_items
+  let price = customPrice ?? 50;
+  const { data: shopItem } = await supabase
+    .from("shop_items")
+    .select("price")
+    .eq("item_id", itemId)
+    .eq("is_available", true)
+    .maybeSingle();
+
+  if (shopItem && typeof shopItem.price === "number") {
+    price = Number(shopItem.price);
+  }
+
+  if (currentCoins < price) {
+    throw new Error(`Insufficient coins! You have ${currentCoins} coins, but need ${price}.`);
+  }
+
+  const newCoins = currentCoins - price;
+
+  // 4. Deduct coins
+  const { error: coinUpdateError } = await supabase
+    .from("users")
+    .update({ coins: newCoins, updated_at: new Date().toISOString() })
+    .eq("id", userId);
+
+  if (coinUpdateError) {
+    const { error: rpcErr } = await supabase.rpc("deduct_user_coins", {
+      p_user_id: userId,
+      p_amount: price,
+    });
+    if (rpcErr) {
+      throw new Error(coinUpdateError.message || rpcErr.message || "Failed to update coin balance");
     }
+  }
 
-    // Check max 6 Pokemon limit
-    const { count } = await supabase
-      .from("user_pokemon")
-      .select("*", { count: "exact", head: true })
-      .eq("user_id", userId);
+  // 5. Increment item quantity in user_items
+  const { data: existingItem } = await supabase
+    .from("user_items")
+    .select("id, quantity")
+    .eq("user_id", userId)
+    .eq("item_id", itemId)
+    .maybeSingle();
 
-    if ((count ?? 0) >= 6) {
-      throw new Error("Your deck already has 6 Pokémon (maximum limit)! You can only hold 6 Pokémon at a time, and choose 3 to battle.");
-    }
-
-    // Check duplicate ownership
-    const { data: alreadyOwned } = await supabase
-      .from("user_pokemon")
-      .select("id")
-      .eq("user_id", userId)
-      .eq("pokemon_id", purchase.itemId)
-      .limit(1);
-
-    if (alreadyOwned && alreadyOwned.length > 0) {
-      throw new Error("You already own this Pokémon in your deck!");
-    }
-
-    // Check active count to auto-activate if under 3
-    const { count: activeCount } = await supabase
-      .from("user_pokemon")
-      .select("*", { count: "exact", head: true })
-      .eq("user_id", userId)
-      .eq("is_active", true);
-
-    const autoActivate = (activeCount ?? 0) < 3;
-
-    // Fetch species base HP and details
-    const { data: pokeBase } = await supabase
-      .from("pokemon")
-      .select("id, name, hp")
-      .eq("id", purchase.itemId)
-      .maybeSingle();
-
-    const initialHp = pokeBase?.hp ?? 100;
-    const newCoins = currentCoins - price;
-
-    // Deduct coins from users table
-    const { error: coinUpdateError } = await supabase
-      .from("users")
-      .update({ coins: newCoins, updated_at: new Date().toISOString() })
-      .eq("id", userId);
-
-    if (coinUpdateError) {
-      const { error: rpcErr } = await supabase.rpc("deduct_user_coins", {
-        p_user_id: userId,
-        p_amount: price,
-      });
-      if (rpcErr) {
-        throw new Error(coinUpdateError.message || rpcErr.message || "Failed to update coin balance");
-      }
-    }
-
-    // Insert newly acquired Pokémon into user_pokemon
-    const { data: newPoke, error: assignError } = await supabase
-      .from("user_pokemon")
+  if (existingItem) {
+    await supabase
+      .from("user_items")
+      .update({ quantity: (existingItem.quantity || 1) + 1 })
+      .eq("id", existingItem.id);
+  } else {
+    await supabase
+      .from("user_items")
       .insert({
         user_id: userId,
-        pokemon_id: purchase.itemId,
-        nickname: null,
-        level: 5,
-        xp: 0,
-        is_active: autoActivate,
-        current_hp: initialHp,
-        bonus_attack: 0,
-        bonus_defense: 0,
-        bonus_speed: 0,
+        item_id: itemId,
+        quantity: 1,
         acquired_at: new Date().toISOString(),
-      })
-      .select()
-      .maybeSingle();
-
-    if (assignError) {
-      throw new Error(assignError.message || "Failed to add Pokémon to collection");
-    }
-
-    // Assign initial moves from pokemon_attacks if present
-    if (newPoke) {
-      const { data: initialAttacks } = await supabase
-        .from("pokemon_attacks")
-        .select("attack_id, unlock_level, attacks(id, name, pp, damage)")
-        .eq("pokemon_id", purchase.itemId)
-        .lte("unlock_level", 5)
-        .order("unlock_level", { ascending: true })
-        .limit(4);
-
-      if (initialAttacks && initialAttacks.length > 0) {
-        const movesToInsert = initialAttacks.map((item: any, idx: number) => ({
-          user_pokemon_id: newPoke.id,
-          attack_id: item.attack_id,
-          current_pp: item.attacks?.pp ?? 20,
-          slot: idx + 1,
-        }));
-        await supabase.from("user_pokemon_moves").insert(movesToInsert);
-      }
-    }
-
-    return {
-      success: true,
-      coins: newCoins,
-      pokemon: newPoke,
-    };
-  } else {
-    // Item purchase
-    let price = purchase.price;
-    const { data: shopItem } = await supabase
-      .from("shop_items")
-      .select("price")
-      .eq("item_id", purchase.itemId)
-      .eq("is_available", true)
-      .maybeSingle();
-
-    if (shopItem && typeof shopItem.price === "number") {
-      price = Number(shopItem.price);
-    }
-
-    if (currentCoins < price) {
-      throw new Error(`Insufficient coins! You have ${currentCoins} coins, but need ${price}.`);
-    }
-
-    const newCoins = currentCoins - price;
-
-    // Deduct coins
-    const { error: coinUpdateError } = await supabase
-      .from("users")
-      .update({ coins: newCoins, updated_at: new Date().toISOString() })
-      .eq("id", userId);
-
-    if (coinUpdateError) {
-      const { error: rpcErr } = await supabase.rpc("deduct_user_coins", {
-        p_user_id: userId,
-        p_amount: price,
       });
-      if (rpcErr) {
-        throw new Error(coinUpdateError.message || rpcErr.message || "Failed to update coin balance");
-      }
-    }
+  }
 
-    // Increment item quantity in user_items
-    const { data: existingItem } = await supabase
-      .from("user_items")
-      .select("id, quantity")
-      .eq("user_id", userId)
-      .eq("item_id", purchase.itemId)
-      .maybeSingle();
+  return {
+    success: true,
+    coins: newCoins,
+    itemId,
+  };
+}
 
-    if (existingItem) {
-      await supabase
-        .from("user_items")
-        .update({ quantity: (existingItem.quantity || 1) + 1 })
-        .eq("id", existingItem.id);
-    } else {
-      await supabase
-        .from("user_items")
-        .insert({
-          user_id: userId,
-          item_id: purchase.itemId,
-          quantity: 1,
-          acquired_at: new Date().toISOString(),
-        });
-    }
-
-    return {
-      success: true,
-      coins: newCoins,
-      itemId: purchase.itemId,
-    };
+/**
+ * Convenience wrapper for purchasing either a Pokemon or an Item.
+ */
+export async function processPurchase(
+  supabase: SupabaseClient,
+  userId: string,
+  purchase: {
+    type: "pokemon" | "item";
+    itemId: string;
+    price: number;
+  }
+) {
+  if (purchase.type === "pokemon") {
+    return buyShopPokemon(supabase, userId, purchase.itemId, purchase.price);
+  } else {
+    return buyShopItem(supabase, userId, purchase.itemId, purchase.price);
   }
 }
 
@@ -590,36 +539,128 @@ export async function useInventoryItem(
 
   if (effectType === "heal" || itemData?.category === "potion") {
     const maxHp = ownedPoke.pokemon?.hp ?? 100;
-    const healAmount = effectVal >= 999 ? maxHp : (effectVal || 60);
-    const newHp = Math.min(maxHp, (ownedPoke.current_hp || 0) + healAmount);
-    await supabase.from("user_pokemon").update({ current_hp: newHp }).eq("id", userPokemonId);
-    message = `${ownedPoke.pokemon?.name?.toUpperCase()} healed to ${newHp} HP!`;
+    const healAmount =
+      effect.amount === "full" || effectVal >= 999
+        ? maxHp
+        : Number(effect.amount) || effectVal || 60;
+    const currentHp = ownedPoke.current_hp ?? maxHp;
+    if (currentHp >= maxHp) {
+      throw new Error(
+        `${ownedPoke.pokemon?.name?.toUpperCase()} is already at full HP!`
+      );
+    }
+    const newHp = Math.min(maxHp, currentHp + healAmount);
+    await supabase
+      .from("user_pokemon")
+      .update({ current_hp: newHp })
+      .eq("id", userPokemonId);
+    message = `${ownedPoke.pokemon?.name?.toUpperCase()} healed to ${newHp}/${maxHp} HP!`;
+  } else if (effectType === "revive" || itemData?.category === "revive") {
+    const maxHp = ownedPoke.pokemon?.hp ?? 100;
+    const currentHp = ownedPoke.current_hp ?? 0;
+    if (currentHp > 0) {
+      throw new Error(
+        `${ownedPoke.pokemon?.name?.toUpperCase()} has not fainted!`
+      );
+    }
+    const pct = (Number(effect.hp_percentage) || 50) / 100;
+    const reviveHp = Math.max(1, Math.round(maxHp * pct));
+    await supabase
+      .from("user_pokemon")
+      .update({ current_hp: reviveHp })
+      .eq("id", userPokemonId);
+    message = `${ownedPoke.pokemon?.name?.toUpperCase()} revived to ${reviveHp}/${maxHp} HP!`;
+  } else if (
+    effectType === "restore_pp" ||
+    effectType === "restore_all_pp" ||
+    itemData?.category === "ether"
+  ) {
+    const { data: pokeMoves } = await supabase
+      .from("user_pokemon_moves")
+      .select("attack_id, slot, current_pp, attacks(pp)")
+      .eq("user_pokemon_id", userPokemonId);
+
+    if (pokeMoves && pokeMoves.length > 0) {
+      for (const mv of pokeMoves as any[]) {
+        const maxPp = mv.attacks?.pp ?? 20;
+        const addPp =
+          effect.amount === "full" ? maxPp : Number(effect.amount) || 10;
+        const newPp = Math.min(maxPp, (mv.current_pp || 0) + addPp);
+        await supabase
+          .from("user_pokemon_moves")
+          .update({ current_pp: newPp })
+          .eq("user_pokemon_id", userPokemonId)
+          .eq("slot", mv.slot);
+      }
+      message = `Restored PP for ${ownedPoke.pokemon?.name?.toUpperCase()}'s moves!`;
+    } else {
+      message = `PP restored!`;
+    }
   } else if (effectType === "boost_atk") {
     const newBonus = (ownedPoke.bonus_attack || 0) + (effectVal || 10);
-    await supabase.from("user_pokemon").update({ bonus_attack: newBonus }).eq("id", userPokemonId);
+    await supabase
+      .from("user_pokemon")
+      .update({ bonus_attack: newBonus })
+      .eq("id", userPokemonId);
     message = `${ownedPoke.pokemon?.name?.toUpperCase()}'s Attack boosted by +${effectVal || 10}!`;
   } else if (effectType === "boost_def") {
     const newBonus = (ownedPoke.bonus_defense || 0) + (effectVal || 10);
-    await supabase.from("user_pokemon").update({ bonus_defense: newBonus }).eq("id", userPokemonId);
+    await supabase
+      .from("user_pokemon")
+      .update({ bonus_defense: newBonus })
+      .eq("id", userPokemonId);
     message = `${ownedPoke.pokemon?.name?.toUpperCase()}'s Defense boosted by +${effectVal || 10}!`;
   } else if (effectType === "boost_spd") {
     const newBonus = (ownedPoke.bonus_speed || 0) + (effectVal || 10);
-    await supabase.from("user_pokemon").update({ bonus_speed: newBonus }).eq("id", userPokemonId);
+    await supabase
+      .from("user_pokemon")
+      .update({ bonus_speed: newBonus })
+      .eq("id", userPokemonId);
     message = `${ownedPoke.pokemon?.name?.toUpperCase()}'s Speed boosted by +${effectVal || 10}!`;
-  } else if (effectType === "evolve" || itemData?.category === "stone") {
-    // Check pokemon_evolutions table
-    const { data: evo } = await supabase
-      .from("pokemon_evolutions")
-      .select("to_pokemon_id, to_pokemon:pokemon!to_pokemon_id(*)")
-      .eq("from_pokemon_id", ownedPoke.pokemon_id)
+  } else if (
+    effectType === "evolution" ||
+    itemData?.category === "evolution_stone" ||
+    itemData?.category === "stone"
+  ) {
+    // Check evolution_conditions table for this item and from_pokemon_id
+    const { data: condData } = await supabase
+      .from("evolution_conditions")
+      .select(`
+        evolution:pokemon_evolutions!inner (
+          from_pokemon_id,
+          to_pokemon_id,
+          to:pokemon!to_pokemon_id (
+            id,
+            name,
+            hp,
+            attack,
+            defense,
+            speed,
+            sprite_url
+          )
+        )
+      `)
+      .eq("required_item_id", itemId)
+      .eq("evolution.from_pokemon_id", ownedPoke.pokemon_id)
       .maybeSingle();
 
-    if (!evo || !evo.to_pokemon_id) {
-      throw new Error(`This stone cannot evolve ${ownedPoke.pokemon?.name?.toUpperCase()}!`);
+    const evoObj: any = condData?.evolution;
+    if (!evoObj || !evoObj.to_pokemon_id) {
+      throw new Error(
+        `This ${itemData?.name || "stone"} cannot evolve ${ownedPoke.pokemon?.name?.toUpperCase()}!`
+      );
     }
 
-    await supabase.from("user_pokemon").update({ pokemon_id: evo.to_pokemon_id }).eq("id", userPokemonId);
-    message = `${ownedPoke.pokemon?.name?.toUpperCase()} evolved into ${(evo as any).to_pokemon?.name?.toUpperCase() || "a new Pokémon"}!`;
+    await supabase
+      .from("user_pokemon")
+      .update({
+        pokemon_id: evoObj.to_pokemon_id,
+        current_hp: evoObj.to?.hp ?? ownedPoke.current_hp,
+      })
+      .eq("id", userPokemonId);
+
+    const newName = evoObj.to?.name?.toUpperCase() || "a new Pokémon";
+    message = `${ownedPoke.pokemon?.name?.toUpperCase()} evolved into ${newName}!`;
   }
 
   // Decrement item quantity in user_items

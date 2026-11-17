@@ -8,11 +8,10 @@ const buySchema = z.object({
 });
 
 export const POST = apiHandler(async (request: Request) => {
-  const { user, supabase, adminSupabase } = await requireAuth();
+  const { user, adminSupabase } = await requireAuth();
   const { pokemon_id, price } = await parseBody(request, buySchema);
 
-  const client = adminSupabase || supabase;
-  const result = await processPurchase(client, user.id, {
+  const result = await processPurchase(adminSupabase, user.id, {
     type: "pokemon",
     itemId: String(pokemon_id),
     price,

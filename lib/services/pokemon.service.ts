@@ -133,7 +133,7 @@ export async function getStarterPokemons(
 			speed: p.speed,
 			type1: p.type1_id ? typeMap.get(Number(p.type1_id)) || null : null,
 			type2: p.type2_id ? typeMap.get(Number(p.type2_id)) || null : null,
-			sprite_url: fullSpriteUrl,
+			sprite_url: String(pokedexNum),
 		};
 	});
 }

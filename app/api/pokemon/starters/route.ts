@@ -1,11 +1,9 @@
-import { apiHandler } from "@/lib/api";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
+import { apiHandler, requireAuth } from "@/lib/api";
 import { getStarterPokemons } from "@/lib/services";
 
 export const GET = apiHandler(async () => {
-  const supabase = createAdminClient() || (await createClient());
-  const starters = await getStarterPokemons(supabase);
+  const { adminSupabase } = await requireAuth();
+  const starters = await getStarterPokemons(adminSupabase);
 
   return {
     starters,

@@ -8,10 +8,10 @@ import {
 } from "@/lib/services";
 
 export const GET = apiHandler(async () => {
-  const { supabase, user } = await requireAuth();
+  const { user, adminSupabase } = await requireAuth();
 
-  const deck = await getUserDeck(supabase, user.id);
-  const activeTeam = await getUserTeam(supabase, user.id);
+  const deck = await getUserDeck(adminSupabase, user.id);
+  const activeTeam = await getUserTeam(adminSupabase, user.id);
 
   return {
     deck,
@@ -20,7 +20,7 @@ export const GET = apiHandler(async () => {
 });
 
 export const POST = apiHandler(async (request: Request) => {
-  const { supabase, user } = await requireAuth();
+  const { user, adminSupabase } = await requireAuth();
 
   const body = await parseBody<{ activeIds: string[] }>(request);
   const { activeIds } = body || {};
@@ -29,12 +29,12 @@ export const POST = apiHandler(async (request: Request) => {
     throw new Error("You must choose exactly 3 active Pokémon for your battle deck.");
   }
 
-  const result = await updateActiveDeck(supabase, user.id, activeIds);
+  const result = await updateActiveDeck(adminSupabase, user.id, activeIds);
   if (!result.success) {
     throw new Error(result.error || "Failed to update active battle deck.");
   }
 
-  const updatedActiveTeam = await getUserTeam(supabase, user.id);
+  const updatedActiveTeam = await getUserTeam(adminSupabase, user.id);
 
   return {
     success: true,
@@ -44,7 +44,7 @@ export const POST = apiHandler(async (request: Request) => {
 });
 
 export const DELETE = apiHandler(async (request: Request) => {
-  const { supabase, user } = await requireAuth();
+  const { user, adminSupabase } = await requireAuth();
   const url = new URL(request.url);
   const id = url.searchParams.get("id");
 
@@ -52,13 +52,13 @@ export const DELETE = apiHandler(async (request: Request) => {
     throw new Error("Missing Pokémon ID to release");
   }
 
-  const result = await releasePokemonFromDeck(supabase, user.id, id);
+  const result = await releasePokemonFromDeck(adminSupabase, user.id, id);
   if (!result.success) {
     throw new Error(result.error || "Failed to release Pokémon");
   }
 
-  const updatedDeck = await getUserDeck(supabase, user.id);
-  const updatedActiveTeam = await getUserTeam(supabase, user.id);
+  const updatedDeck = await getUserDeck(adminSupabase, user.id);
+  const updatedActiveTeam = await getUserTeam(adminSupabase, user.id);
 
   return {
     success: true,

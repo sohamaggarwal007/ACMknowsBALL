@@ -1,11 +1,30 @@
 import { z } from "zod";
 import { apiHandler, parseBody, requireAuth } from "@/lib/api";
-import { getShopCatalog, processPurchase } from "@/lib/services";
+import { getShopPokemon, getShopItems, processPurchase } from "@/lib/services";
 
 export const GET = apiHandler(async () => {
-  const { supabase } = await requireAuth();
-  const catalog = await getShopCatalog(supabase);
-  return catalog;
+  const { adminSupabase } = await requireAuth();
+  const [pokemon, items] = await Promise.all([
+    getShopPokemon(adminSupabase),
+    getShopItems(adminSupabase),
+  ]);
+
+  return {
+    pokemon,
+    items,
+    potions: items.filter((i) =>
+      ["potion", "revive", "ether"].includes(i.category.toLowerCase())
+    ),
+    stones: items.filter((i) =>
+      ["evolution_stone", "stone"].includes(i.category.toLowerCase())
+    ),
+    gems: items.filter(
+      (i) =>
+        !["potion", "revive", "ether", "evolution_stone", "stone"].includes(
+          i.category.toLowerCase()
+        )
+    ),
+  };
 });
 
 const buySchema = z.object({
@@ -15,10 +34,9 @@ const buySchema = z.object({
 });
 
 export const POST = apiHandler(async (request: Request) => {
-  const { user, supabase, adminSupabase } = await requireAuth();
+  const { user, adminSupabase } = await requireAuth();
   const body = await parseBody(request, buySchema);
 
-  const client = adminSupabase || supabase;
-  const result = await processPurchase(client, user.id, body);
+  const result = await processPurchase(adminSupabase, user.id, body);
   return result;
 });

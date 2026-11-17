@@ -92,6 +92,7 @@ export default function Loading({
           loop
           playsInline
           preload="auto"
+          suppressHydrationWarning
           onError={() => setVideoError(true)}
           className="absolute inset-0 z-0 h-full w-full object-cover"
         >

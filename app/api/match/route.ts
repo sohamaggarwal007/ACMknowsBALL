@@ -1,34 +1,20 @@
-import { NextRequest, NextResponse } from "next/server";
+import { apiHandler, requireAuth, BadRequestError, NotFoundError } from "@/lib/api";
 import { getBattleState } from "@/lib/redis";
 
-export async function GET(request: NextRequest) {
-  try {
-    const roomId = request.nextUrl.searchParams.get("roomId");
+export const GET = apiHandler(async (request: Request) => {
+  await requireAuth();
 
-    if (!roomId) {
-      return NextResponse.json(
-        { error: "Missing roomId query parameter" },
-        { status: 400 }
-      );
-    }
+  const url = new URL(request.url);
+  const roomId = url.searchParams.get("roomId");
 
-    const battleState = await getBattleState(roomId);
-    if (!battleState) {
-      return NextResponse.json(
-        { error: "Match not found or expired" },
-        { status: 404 }
-      );
-    }
-
-    return NextResponse.json({
-      success: true,
-      data: battleState,
-    });
-  } catch (error: any) {
-    console.error("[API Match Error]:", error);
-    return NextResponse.json(
-      { error: "Failed to fetch match details" },
-      { status: 500 }
-    );
+  if (!roomId) {
+    throw new BadRequestError("Missing roomId query parameter");
   }
-}
+
+  const battleState = await getBattleState(roomId);
+  if (!battleState) {
+    throw new NotFoundError("Match not found or expired");
+  }
+
+  return battleState;
+});

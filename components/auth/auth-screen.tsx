@@ -129,7 +129,7 @@ export default function AuthScreen() {
             Project Mewtoo
           </h1>
           <p className="mt-2 text-sm sm:text-base font-bold tracking-wide text-[#fef3c7] drop-shadow-[1px_1px_0_#3e1d08]">
-            ACM Knows Ball &bull; The Pokémon Battle &amp; Trivia Arena
+            ACM Knows Ball • The Pokémon Battle & Trivia Arena
           </p>
         </div>
 
@@ -265,7 +265,7 @@ export default function AuthScreen() {
         {/* Footer info badge */}
         <div className="mt-6 flex items-center gap-3 text-xs font-bold text-[#fef3c7]/80">
           <span>ACM Knows Ball</span>
-          <span>&bull;</span>
+          <span>•</span>
           <span>Thapar University</span>
         </div>
       </div>

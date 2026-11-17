@@ -67,6 +67,14 @@ export function getPokemonFallbackBackSpriteUrl(id: number | string): string {
  * Example: getItemSpriteUrl("potion") -> ".../sprites/items/dream-world/potion.png"
  */
 export function getItemSpriteUrl(itemIdentifier: string): string {
+  if (
+    typeof itemIdentifier === "string" &&
+    (itemIdentifier.startsWith("http://") ||
+      itemIdentifier.startsWith("https://") ||
+      itemIdentifier.startsWith("/"))
+  ) {
+    return itemIdentifier;
+  }
   const slug = formatAssetSlug(itemIdentifier);
   return `${ITEM_SPRITE_BASE_URL}/${slug}.png`;
 }
@@ -76,6 +84,14 @@ export function getItemSpriteUrl(itemIdentifier: string): string {
  * Example: getItemFallbackSpriteUrl("potion") -> ".../sprites/items/potion.png"
  */
 export function getItemFallbackSpriteUrl(itemIdentifier: string): string {
+  if (
+    typeof itemIdentifier === "string" &&
+    (itemIdentifier.startsWith("http://") ||
+      itemIdentifier.startsWith("https://") ||
+      itemIdentifier.startsWith("/"))
+  ) {
+    return itemIdentifier;
+  }
   const slug = formatAssetSlug(itemIdentifier);
   return `${ITEM_FALLBACK_BASE_URL}/${slug}.png`;
 }

@@ -26,7 +26,7 @@ const onboardingSchema = z.object({
 
 export const POST = apiHandler(async (request) => {
   // 1. Authenticate user with their session
-  const { user, supabase } = await requireAuth();
+  const { user, adminSupabase } = await requireAuth();
 
   // 2. Validate request body
   const { game_tag, starter_pokemon_id } = await parseBody(
@@ -35,7 +35,7 @@ export const POST = apiHandler(async (request) => {
   );
 
   // Check if user already owns any starter/pokemon to prevent duplicate starters
-  const { data: existingTeam } = await supabase
+  const { data: existingTeam } = await adminSupabase
     .from("user_pokemon")
     .select("id, pokemon_id, is_active")
     .eq("user_id", user.id)
@@ -43,7 +43,7 @@ export const POST = apiHandler(async (request) => {
     .limit(1);
 
   if (existingTeam && existingTeam.length > 0) {
-    const updatedUser = await onboardUser(supabase, {
+    const updatedUser = await onboardUser(adminSupabase, {
       userId: user.id,
       gameTag: game_tag,
     });
@@ -55,7 +55,7 @@ export const POST = apiHandler(async (request) => {
   }
 
   // 3. Try atomic PostgreSQL RPC first if available
-  const { data: rpcData, error: rpcError } = await supabase.rpc(
+  const { data: rpcData, error: rpcError } = await adminSupabase.rpc(
     "complete_user_onboarding",
     {
       p_game_tag: game_tag,
@@ -71,15 +71,15 @@ export const POST = apiHandler(async (request) => {
     };
   }
 
-  // 4. Create/update user profile using authenticated client (auth.uid() = user.id)
-  const updatedUser = await onboardUser(supabase, {
+  // 4. Create/update user profile using admin client
+  const updatedUser = await onboardUser(adminSupabase, {
     userId: user.id,
     gameTag: game_tag,
   });
 
   // 5. Assign starter Pokemon and initial unlocked attacks
   const { data: assignedPokemon, error: pokemonError } =
-    await assignPokemonToUser(supabase, {
+    await assignPokemonToUser(adminSupabase, {
       userId: user.id,
       pokemonId: String(starter_pokemon_id),
       isActive: true,
