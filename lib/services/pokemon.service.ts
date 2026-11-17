@@ -96,8 +96,8 @@ export async function getStarterPokemons(
       special_attack,
       special_defense,
       speed,
-      type1:pokemon_types!pokemon_type1_id_fkey(name),
-      type2:pokemon_types!pokemon_type2_id_fkey(name),
+      type1_id,
+      type2_id,
       sprite_url
     `,
 		)
@@ -108,7 +108,10 @@ export async function getStarterPokemons(
 		throw handlePostgresError(error);
 	}
 
-	return ((data as unknown as RawPokemonRow[]) ?? []).map((p) => {
+	const { data: typesData } = await supabase.from("pokemon_types").select("id, name");
+	const typeMap = new Map<number, string>((typesData || []).map((t: any) => [Number(t.id), t.name]));
+
+	return ((data as any[]) ?? []).map((p) => {
 		const pokedexNum =
 			typeof p.sprite_url === "number"
 				? p.sprite_url
@@ -128,8 +131,8 @@ export async function getStarterPokemons(
 			special_attack: p.special_attack,
 			special_defense: p.special_defense,
 			speed: p.speed,
-			type1: p.type1?.name ?? null,
-			type2: p.type2?.name ?? null,
+			type1: p.type1_id ? typeMap.get(Number(p.type1_id)) || null : null,
+			type2: p.type2_id ? typeMap.get(Number(p.type2_id)) || null : null,
 			sprite_url: fullSpriteUrl,
 		};
 	});
@@ -163,6 +166,18 @@ export async function assignPokemonToUser(
 		}
 
 		// 2. Fallback to direct table operations if RPC does not exist
+		if (params.isActive) {
+			const { data: existingRows } = await supabase
+				.from("user_pokemon")
+				.select("id, user_id, pokemon_id, nickname, level, xp, is_active, current_hp")
+				.eq("user_id", params.userId)
+				.limit(1);
+
+			if (existingRows && existingRows.length > 0) {
+				return { data: existingRows[0] as UserPokemonRecord, error: null };
+			}
+		}
+
 		const level = params.level ?? 1;
 		const xp = params.xp ?? 0;
 		const isActive = params.isActive ?? true;
@@ -450,7 +465,7 @@ export async function getUserTeam(
 	supabase: SupabaseClient,
 	userId: string,
 ): Promise<UserPokemonRecord[]> {
-	const { data, error } = await supabase
+	const { data: rows, error } = await supabase
 		.from("user_pokemon")
 		.select(
 			`
@@ -462,8 +477,11 @@ export async function getUserTeam(
       xp,
       is_active,
       current_hp,
+      bonus_attack,
+      bonus_defense,
+      bonus_speed,
       acquired_at,
-      pokemon:pokemon!user_pokemon_pokemon_id_fkey (
+      pokemon:pokemon (
         id,
         name,
         hp,
@@ -472,72 +490,112 @@ export async function getUserTeam(
         special_attack,
         special_defense,
         speed,
-        sprite_url,
-        type1:pokemon_types!pokemon_type1_id_fkey(name),
-        type2:pokemon_types!pokemon_type2_id_fkey(name)
-      ),
-      moves:user_pokemon_moves (
-        attack_id,
-        slot,
-        current_pp,
-        attacks:attacks!user_pokemon_moves_attack_id_fkey (
-          id,
-          name,
-          damage,
-          accuracy,
-          pp,
-          category,
-          type:pokemon_types!attacks_type_id_fkey(name)
-        )
+        type1_id,
+        type2_id,
+        sprite_url
       )
     `,
 		)
 		.eq("user_id", userId)
 		.eq("is_active", true)
 		.order("acquired_at", { ascending: true })
-		.limit(3);
+		.limit(10);
 
 	if (error) {
 		console.error("[getUserTeam Error]:", error);
 		return [];
 	}
 
-	return ((data as any[]) ?? []).map((row) => ({
-		id: row.id,
-		user_id: row.user_id,
-		pokemon_id: row.pokemon_id,
-		nickname: row.nickname,
-		level: row.level,
-		xp: row.xp,
-		is_active: row.is_active,
-		current_hp: row.current_hp ?? row.pokemon?.hp ?? 100,
-		acquired_at: row.acquired_at,
-		pokemon: row.pokemon
-			? {
-				id: row.pokemon.id,
-				name: row.pokemon.name,
-				hp: row.pokemon.hp,
-				attack: row.pokemon.attack,
-				defense: row.pokemon.defense,
-				special_attack: row.pokemon.special_attack,
-				special_defense: row.pokemon.special_defense,
-				speed: row.pokemon.speed,
-				sprite_url: row.pokemon.sprite_url,
-				type1: row.pokemon.type1?.name ?? null,
-				type2: row.pokemon.type2?.name ?? null,
-			}
-			: undefined,
-		moves: (row.moves ?? []).map((m: any) => ({
+	if (!rows || rows.length === 0) {
+		return [];
+	}
+
+	// Fetch types map
+	const { data: typesData } = await supabase.from("pokemon_types").select("id, name");
+	const typeMap = new Map<number, string>((typesData || []).map((t: any) => [Number(t.id), t.name]));
+
+	// Fetch moves for these user_pokemon
+	const upIds = rows.map((r: any) => r.id);
+	const { data: movesData } = await supabase
+		.from("user_pokemon_moves")
+		.select(`
+			user_pokemon_id,
+			attack_id,
+			slot,
+			current_pp,
+			attacks:attacks (
+				id,
+				name,
+				damage,
+				accuracy,
+				pp,
+				category,
+				type_id
+			)
+		`)
+		.in("user_pokemon_id", upIds)
+		.order("slot", { ascending: true });
+
+	const movesByUpId: Record<string, any[]> = {};
+	for (const m of movesData || []) {
+		if (!movesByUpId[m.user_pokemon_id]) movesByUpId[m.user_pokemon_id] = [];
+		movesByUpId[m.user_pokemon_id].push(m);
+	}
+
+	// Deduplicate by pokemon_id to prevent duplicate Pokémon display
+	const seenSpecies = new Set<string>();
+	const uniqueRows: any[] = [];
+	for (const row of rows) {
+		const key = String(row.pokemon_id);
+		if (!seenSpecies.has(key)) {
+			seenSpecies.add(key);
+			uniqueRows.push(row);
+			if (uniqueRows.length >= 3) break;
+		}
+	}
+
+	return uniqueRows.map((row) => {
+		const poke = row.pokemon;
+		const userMoves = movesByUpId[row.id] || [];
+		const formattedMoves: UserPokemonMove[] = userMoves.map((m: any) => ({
 			attack_id: m.attack_id,
 			slot: m.slot,
 			current_pp: m.current_pp,
-			name: m.attacks?.name ?? "Attack",
+			name: m.attacks?.name ?? "Tackle",
 			damage: m.attacks?.damage ?? 40,
 			accuracy: m.attacks?.accuracy ?? 100,
 			category: m.attacks?.category ?? "physical",
-			type: m.attacks?.type?.name ?? "normal",
-		})),
-	}));
+			type: m.attacks?.type_id ? typeMap.get(Number(m.attacks.type_id)) || "normal" : "normal",
+		}));
+
+		return {
+			id: row.id,
+			user_id: row.user_id,
+			pokemon_id: row.pokemon_id,
+			nickname: row.nickname,
+			level: row.level ?? 1,
+			xp: row.xp ?? 0,
+			is_active: Boolean(row.is_active),
+			current_hp: row.current_hp ?? poke?.hp ?? 100,
+			acquired_at: row.acquired_at,
+			pokemon: poke
+				? {
+						id: poke.id,
+						name: poke.name,
+						hp: poke.hp,
+						attack: (poke.attack ?? 50) + (row.bonus_attack ?? 0),
+						defense: (poke.defense ?? 50) + (row.bonus_defense ?? 0),
+						special_attack: poke.special_attack,
+						special_defense: poke.special_defense,
+						speed: (poke.speed ?? 50) + (row.bonus_speed ?? 0),
+						sprite_url: poke.sprite_url,
+						type1: poke.type1_id ? typeMap.get(Number(poke.type1_id)) || null : null,
+						type2: poke.type2_id ? typeMap.get(Number(poke.type2_id)) || null : null,
+				  }
+				: undefined,
+			moves: formattedMoves,
+		};
+	});
 }
 
 /**
@@ -547,7 +605,7 @@ export async function getUserDeck(
 	supabase: SupabaseClient,
 	userId: string,
 ): Promise<UserPokemonRecord[]> {
-	const { data, error } = await supabase
+	const { data: rows, error } = await supabase
 		.from("user_pokemon")
 		.select(
 			`
@@ -559,8 +617,11 @@ export async function getUserDeck(
       xp,
       is_active,
       current_hp,
+      bonus_attack,
+      bonus_defense,
+      bonus_speed,
       acquired_at,
-      pokemon:pokemon!user_pokemon_pokemon_id_fkey (
+      pokemon:pokemon (
         id,
         name,
         hp,
@@ -569,71 +630,111 @@ export async function getUserDeck(
         special_attack,
         special_defense,
         speed,
-        sprite_url,
-        type1:pokemon_types!pokemon_type1_id_fkey(name),
-        type2:pokemon_types!pokemon_type2_id_fkey(name)
-      ),
-      moves:user_pokemon_moves (
-        attack_id,
-        slot,
-        current_pp,
-        attacks:attacks!user_pokemon_moves_attack_id_fkey (
-          id,
-          name,
-          damage,
-          accuracy,
-          pp,
-          category,
-          type:pokemon_types!attacks_type_id_fkey(name)
-        )
+        type1_id,
+        type2_id,
+        sprite_url
       )
     `,
 		)
 		.eq("user_id", userId)
 		.order("acquired_at", { ascending: true })
-		.limit(6);
+		.limit(12);
 
 	if (error) {
 		console.error("[getUserDeck Error]:", error);
 		return [];
 	}
 
-	return ((data as any[]) ?? []).map((row) => ({
-		id: row.id,
-		user_id: row.user_id,
-		pokemon_id: row.pokemon_id,
-		nickname: row.nickname,
-		level: row.level,
-		xp: row.xp,
-		is_active: Boolean(row.is_active),
-		current_hp: row.current_hp ?? row.pokemon?.hp ?? 100,
-		acquired_at: row.acquired_at,
-		pokemon: row.pokemon
-			? {
-				id: row.pokemon.id,
-				name: row.pokemon.name,
-				hp: row.pokemon.hp,
-				attack: row.pokemon.attack,
-				defense: row.pokemon.defense,
-				special_attack: row.pokemon.special_attack,
-				special_defense: row.pokemon.special_defense,
-				speed: row.pokemon.speed,
-				sprite_url: row.pokemon.sprite_url,
-				type1: row.pokemon.type1?.name ?? null,
-				type2: row.pokemon.type2?.name ?? null,
-			}
-			: undefined,
-		moves: (row.moves ?? []).map((m: any) => ({
+	if (!rows || rows.length === 0) {
+		return [];
+	}
+
+	// Fetch types map
+	const { data: typesData } = await supabase.from("pokemon_types").select("id, name");
+	const typeMap = new Map<number, string>((typesData || []).map((t: any) => [Number(t.id), t.name]));
+
+	// Fetch moves for these user_pokemon
+	const upIds = rows.map((r: any) => r.id);
+	const { data: movesData } = await supabase
+		.from("user_pokemon_moves")
+		.select(`
+			user_pokemon_id,
+			attack_id,
+			slot,
+			current_pp,
+			attacks:attacks (
+				id,
+				name,
+				damage,
+				accuracy,
+				pp,
+				category,
+				type_id
+			)
+		`)
+		.in("user_pokemon_id", upIds)
+		.order("slot", { ascending: true });
+
+	const movesByUpId: Record<string, any[]> = {};
+	for (const m of movesData || []) {
+		if (!movesByUpId[m.user_pokemon_id]) movesByUpId[m.user_pokemon_id] = [];
+		movesByUpId[m.user_pokemon_id].push(m);
+	}
+
+	// Deduplicate by pokemon_id so player never sees multiple copies of the same Pokémon
+	const seenSpecies = new Set<string>();
+	const uniqueRows: any[] = [];
+	for (const row of rows) {
+		const key = String(row.pokemon_id);
+		if (!seenSpecies.has(key)) {
+			seenSpecies.add(key);
+			uniqueRows.push(row);
+			if (uniqueRows.length >= 6) break;
+		}
+	}
+
+	return uniqueRows.map((row) => {
+		const poke = row.pokemon;
+		const userMoves = movesByUpId[row.id] || [];
+		const formattedMoves: UserPokemonMove[] = userMoves.map((m: any) => ({
 			attack_id: m.attack_id,
 			slot: m.slot,
 			current_pp: m.current_pp,
-			name: m.attacks?.name ?? "Attack",
+			name: m.attacks?.name ?? "Tackle",
 			damage: m.attacks?.damage ?? 40,
 			accuracy: m.attacks?.accuracy ?? 100,
 			category: m.attacks?.category ?? "physical",
-			type: m.attacks?.type?.name ?? "normal",
-		})),
-	}));
+			type: m.attacks?.type_id ? typeMap.get(Number(m.attacks.type_id)) || "normal" : "normal",
+		}));
+
+		return {
+			id: row.id,
+			user_id: row.user_id,
+			pokemon_id: row.pokemon_id,
+			nickname: row.nickname,
+			level: row.level ?? 1,
+			xp: row.xp ?? 0,
+			is_active: Boolean(row.is_active),
+			current_hp: row.current_hp ?? poke?.hp ?? 100,
+			acquired_at: row.acquired_at,
+			pokemon: poke
+				? {
+						id: poke.id,
+						name: poke.name,
+						hp: poke.hp,
+						attack: (poke.attack ?? 50) + (row.bonus_attack ?? 0),
+						defense: (poke.defense ?? 50) + (row.bonus_defense ?? 0),
+						special_attack: poke.special_attack,
+						special_defense: poke.special_defense,
+						speed: (poke.speed ?? 50) + (row.bonus_speed ?? 0),
+						sprite_url: poke.sprite_url,
+						type1: poke.type1_id ? typeMap.get(Number(poke.type1_id)) || null : null,
+						type2: poke.type2_id ? typeMap.get(Number(poke.type2_id)) || null : null,
+				  }
+				: undefined,
+			moves: formattedMoves,
+		};
+	});
 }
 
 /**
@@ -646,6 +747,20 @@ export async function updateActiveDeck(
 ): Promise<{ success: boolean; error?: string }> {
 	if (!Array.isArray(activePokemonIds) || activePokemonIds.length !== 3) {
 		return { success: false, error: "You must choose exactly 3 active Pokémon for your battle deck." };
+	}
+
+	// 1. Try secure atomic SECURITY DEFINER RPC first
+	const { data: rpcData, error: rpcError } = await supabase.rpc(
+		"update_battle_deck",
+		{ p_active_ids: activePokemonIds }
+	);
+
+	if (!rpcError && rpcData?.success) {
+		return { success: true };
+	}
+
+	if (rpcError && rpcError.message && !rpcError.message.includes("function") && !rpcError.message.includes("schema cache")) {
+		return { success: false, error: rpcError.message };
 	}
 
 	// 1. Reset all Pokémon for this user to is_active = false
@@ -670,4 +785,83 @@ export async function updateActiveDeck(
 	}
 
 	return { success: true };
+}
+
+/**
+ * Releases/retires a Pokémon from the user's deck to free up space (must retain at least 3 Pokémon).
+ */
+export async function releasePokemonFromDeck(
+	supabase: SupabaseClient,
+	userId: string,
+	userPokemonId: string,
+): Promise<{ success: boolean; error?: string; remainingCount?: number }> {
+	// 1. Try secure atomic SECURITY DEFINER RPC first
+	const { data: rpcData, error: rpcError } = await supabase.rpc(
+		"release_deck_pokemon",
+		{ p_user_pokemon_id: userPokemonId }
+	);
+
+	if (!rpcError && rpcData?.success) {
+		return {
+			success: true,
+			remainingCount: rpcData.remaining_deck_count,
+		};
+	}
+
+	if (rpcError && rpcError.message && !rpcError.message.includes("function") && !rpcError.message.includes("schema cache")) {
+		return { success: false, error: rpcError.message };
+	}
+
+	const { data: deck, error: deckError } = await supabase
+		.from("user_pokemon")
+		.select("id, is_active")
+		.eq("user_id", userId);
+
+	if (deckError || !deck) {
+		return { success: false, error: "Failed to load Pokémon deck." };
+	}
+
+	if (deck.length <= 3) {
+		return {
+			success: false,
+			error: "You cannot release this Pokémon! You must always keep at least 3 Pokémon to fight in battles.",
+		};
+	}
+
+	const target = deck.find((p) => p.id === userPokemonId);
+	if (!target) {
+		return { success: false, error: "Pokémon not found in your deck." };
+	}
+
+	// Delete moves
+	await supabase
+		.from("user_pokemon_moves")
+		.delete()
+		.eq("user_pokemon_id", userPokemonId);
+
+	// Delete user_pokemon
+	const { error: deleteError } = await supabase
+		.from("user_pokemon")
+		.delete()
+		.eq("id", userPokemonId)
+		.eq("user_id", userId);
+
+	if (deleteError) {
+		return { success: false, error: deleteError.message };
+	}
+
+	// If released Pokemon was active, auto-activate another one
+	if (target.is_active) {
+		const remainingInactive = deck.find(
+			(p) => p.id !== userPokemonId && !p.is_active,
+		);
+		if (remainingInactive) {
+			await supabase
+				.from("user_pokemon")
+				.update({ is_active: true })
+				.eq("id", remainingInactive.id);
+		}
+	}
+
+	return { success: true, remainingCount: deck.length - 1 };
 }

@@ -1,12 +1,12 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import Image from "next/image";
 import PokemonSprite from "@/components/ui/pokemon-sprite";
 import ItemSprite from "@/components/ui/item-sprite";
 
 /* =========================================================================
-   Web Audio Sound Effects Utility (Pure 8-Bit Retro Synths)
+   Web Audio Retro Sound Effects Utility
    ========================================================================= */
 class SoundEffects {
   private ctx: AudioContext | null = null;
@@ -51,7 +51,6 @@ class SoundEffects {
       const ctx = this.initCtx();
       if (!ctx) return;
       const now = ctx.currentTime;
-      // Retro chime: B5 -> E6
       const osc1 = ctx.createOscillator();
       const gain1 = ctx.createGain();
       osc1.type = "triangle";
@@ -113,42 +112,34 @@ const sfx = new SoundEffects();
 export type MarketTab = "pokemon" | "potions" | "gemstones";
 
 export interface ShopPokemon {
-  id: number;
+  id: string;
+  pokedex_id: number;
   name: string;
-  orbLetter: string;
-  orbGradient: string;
   types: string[];
   hp: number;
   attack: number;
   defense: number;
   speed: number;
   price: number;
-  spriteUrl?: string;
-}
-
-export interface ShopPotion {
-  id: string;
-  name: string;
-  slug: string;
+  sprite_url: string;
   orbLetter: string;
   orbGradient: string;
-  category: "HEALING" | "REVIVE" | "BOOST";
-  effect: string;
-  healAmount?: number;
-  description: string;
-  price: number;
 }
 
-export interface ShopGemStone {
+export interface ShopItem {
   id: string;
   name: string;
-  slug: string;
-  orbLetter: string;
-  orbGradient: string;
-  elementType: string;
-  evolvesText: string;
-  description: string;
+  category: "potion" | "stone" | "gem";
   price: number;
+  description: string;
+  sprite_url: string;
+  effect_type: "heal" | "evolve" | "boost_atk" | "boost_def" | "boost_spd";
+  effect_value: number;
+  effects?: {
+    pokemon_name: string;
+    target_pokemon_name: string;
+    description?: string;
+  }[];
 }
 
 export interface InventoryModalProps {
@@ -156,296 +147,12 @@ export interface InventoryModalProps {
   onClose: () => void;
   coins?: number;
   onCoinsChange?: (newCoins: number) => void;
-  ownedPokemonIds?: number[];
-  onPokemonBought?: (pokemon: ShopPokemon) => void;
-  onPotionBought?: (potion: ShopPotion) => void;
-  onGemStoneBought?: (stone: ShopGemStone) => void;
+  ownedPokemonIds?: (string | number)[];
+  onPokemonBought?: (pokemon: any) => void;
+  onPotionBought?: (potion: any) => void;
+  onGemStoneBought?: (stone: any) => void;
 }
 
-/* =========================================================================
-   Default Catalog Data (Matching Reference Screenshot & Expanded)
-   ========================================================================= */
-
-// Exact Pokémon roster shown in the reference image (Pidgey, Geodude, Squirtle, Eevee, Pikachu, Dratini)
-const DEFAULT_POKEMON_CATALOG: ShopPokemon[] = [
-  {
-    id: 16,
-    name: "PIDGEY",
-    orbLetter: "P",
-    orbGradient:
-      "radial-gradient(circle at 35% 30%, #e2e8f0 0%, #94a3b8 40%, #475569 80%, #1e293b 100%)",
-    types: ["NORMAL", "FLYING"],
-    hp: 40,
-    attack: 49,
-    defense: 40,
-    speed: 98,
-    price: 60,
-  },
-  {
-    id: 74,
-    name: "GEODUDE",
-    orbLetter: "G",
-    orbGradient:
-      "radial-gradient(circle at 35% 30%, #d6d3d1 0%, #a8a29e 40%, #57534e 80%, #292524 100%)",
-    types: ["ROCK"],
-    hp: 40,
-    attack: 80,
-    defense: 100,
-    speed: 20,
-    price: 80,
-  },
-  {
-    id: 7,
-    name: "SQUIRTLE",
-    orbLetter: "S",
-    orbGradient:
-      "radial-gradient(circle at 35% 30%, #60a5fa 0%, #2563eb 40%, #1e40af 80%, #172554 100%)",
-    types: ["WATER"],
-    hp: 44,
-    attack: 48,
-    defense: 65,
-    speed: 43,
-    price: 120,
-  },
-  {
-    id: 133,
-    name: "EEVEE",
-    orbLetter: "E",
-    orbGradient:
-      "radial-gradient(circle at 35% 30%, #e5e7eb 0%, #9ca3af 40%, #4b5563 80%, #111827 100%)",
-    types: ["NORMAL"],
-    hp: 55,
-    attack: 55,
-    defense: 50,
-    speed: 55,
-    price: 150,
-  },
-  {
-    id: 25,
-    name: "PIKACHU",
-    orbLetter: "P",
-    orbGradient:
-      "radial-gradient(circle at 35% 30%, #fef08a 0%, #eab308 40%, #a16207 80%, #451a03 100%)",
-    types: ["ELECTRIC"],
-    hp: 35,
-    attack: 55,
-    defense: 40,
-    speed: 90,
-    price: 140,
-  },
-  {
-    id: 147,
-    name: "DRATINI",
-    orbLetter: "D",
-    orbGradient:
-      "radial-gradient(circle at 35% 30%, #a5b4fc 0%, #6366f1 40%, #3730a3 80%, #1e1b4b 100%)",
-    types: ["DRAGON"],
-    hp: 41,
-    attack: 64,
-    defense: 45,
-    speed: 50,
-    price: 200,
-  },
-  {
-    id: 4,
-    name: "CHARMANDER",
-    orbLetter: "C",
-    orbGradient:
-      "radial-gradient(circle at 35% 30%, #fca5a5 0%, #ef4444 40%, #991b1b 80%, #450a0a 100%)",
-    types: ["FIRE"],
-    hp: 39,
-    attack: 52,
-    defense: 43,
-    speed: 65,
-    price: 120,
-  },
-  {
-    id: 1,
-    name: "BULBASAUR",
-    orbLetter: "B",
-    orbGradient:
-      "radial-gradient(circle at 35% 30%, #86efac 0%, #22c55e 40%, #15803d 80%, #052e16 100%)",
-    types: ["GRASS", "POISON"],
-    hp: 45,
-    attack: 49,
-    defense: 49,
-    speed: 45,
-    price: 120,
-  },
-  {
-    id: 94,
-    name: "GENGAR",
-    orbLetter: "G",
-    orbGradient:
-      "radial-gradient(circle at 35% 30%, #d8b4fe 0%, #9333ea 40%, #581c87 80%, #2e1065 100%)",
-    types: ["GHOST", "POISON"],
-    hp: 60,
-    attack: 65,
-    defense: 60,
-    speed: 110,
-    price: 220,
-  },
-];
-
-// Potions roster for healing and revitalizing Pokémon
-const DEFAULT_POTION_CATALOG: ShopPotion[] = [
-  {
-    id: "pot-1",
-    name: "POTION",
-    slug: "potion",
-    orbLetter: "P",
-    orbGradient:
-      "radial-gradient(circle at 35% 30%, #d8b4fe 0%, #a855f7 40%, #6b21a8 80%, #3b0764 100%)",
-    category: "HEALING",
-    effect: "+20 HP Recovery",
-    healAmount: 20,
-    description: "A spray-type medicine for wounds. Restores 20 HP to a Pokémon.",
-    price: 50,
-  },
-  {
-    id: "pot-2",
-    name: "SUPER POTION",
-    slug: "super-potion",
-    orbLetter: "S",
-    orbGradient:
-      "radial-gradient(circle at 35% 30%, #fdba74 0%, #f97316 40%, #c2410c 80%, #431407 100%)",
-    category: "HEALING",
-    effect: "+50 HP Recovery",
-    healAmount: 50,
-    description: "A superior spray medicine. Restores 50 HP to a wounded partner.",
-    price: 100,
-  },
-  {
-    id: "pot-3",
-    name: "HYPER POTION",
-    slug: "hyper-potion",
-    orbLetter: "H",
-    orbGradient:
-      "radial-gradient(circle at 35% 30%, #f472b6 0%, #db2777 40%, #9d174d 80%, #500724 100%)",
-    category: "HEALING",
-    effect: "+200 HP Recovery",
-    healAmount: 200,
-    description: "High-grade liquid medicine that restores 200 HP.",
-    price: 180,
-  },
-  {
-    id: "pot-4",
-    name: "MAX POTION",
-    slug: "max-potion",
-    orbLetter: "M",
-    orbGradient:
-      "radial-gradient(circle at 35% 30%, #67e8f9 0%, #06b6d4 40%, #0e7490 80%, #164e63 100%)",
-    category: "HEALING",
-    effect: "Full 100% HP Restore",
-    healAmount: 999,
-    description: "Fully restores all HP of a single fainted or wounded Pokémon.",
-    price: 250,
-  },
-  {
-    id: "pot-5",
-    name: "REVIVE",
-    slug: "revive",
-    orbLetter: "R",
-    orbGradient:
-      "radial-gradient(circle at 35% 30%, #fde047 0%, #eab308 40%, #a16207 80%, #451a03 100%)",
-    category: "REVIVE",
-    effect: "Revives with 50% HP",
-    description: "Revives a fainted Pokémon and restores half of its max HP.",
-    price: 150,
-  },
-  {
-    id: "pot-6",
-    name: "MAX REVIVE",
-    slug: "max-revive",
-    orbLetter: "M",
-    orbGradient:
-      "radial-gradient(circle at 35% 30%, #fef08a 0%, #f59e0b 40%, #b45309 80%, #78350f 100%)",
-    category: "REVIVE",
-    effect: "Revives with 100% HP",
-    description: "Revives a fainted Pokémon and completely restores full max HP.",
-    price: 300,
-  },
-];
-
-// Gem Stones (Evolution Stones) used to evolve specific Pokémon
-const DEFAULT_GEMSTONE_CATALOG: ShopGemStone[] = [
-  {
-    id: "gem-fire",
-    name: "FIRE STONE",
-    slug: "fire-stone",
-    orbLetter: "F",
-    orbGradient:
-      "radial-gradient(circle at 35% 30%, #fca5a5 0%, #dc2626 40%, #7f1d1d 80%, #450a0a 100%)",
-    elementType: "FIRE",
-    evolvesText: "Evolves: Eevee, Vulpix, Growlithe",
-    description: "A peculiar stone that radiates fire. It can make certain Pokémon evolve.",
-    price: 200,
-  },
-  {
-    id: "gem-water",
-    name: "WATER STONE",
-    slug: "water-stone",
-    orbLetter: "W",
-    orbGradient:
-      "radial-gradient(circle at 35% 30%, #93c5fd 0%, #2563eb 40%, #1e3a8a 80%, #0f172a 100%)",
-    elementType: "WATER",
-    evolvesText: "Evolves: Eevee, Poliwhirl, Shellder",
-    description: "A crystal-blue stone with a water droplet pattern that stimulates evolution.",
-    price: 200,
-  },
-  {
-    id: "gem-thunder",
-    name: "THUNDER STONE",
-    slug: "thunder-stone",
-    orbLetter: "T",
-    orbGradient:
-      "radial-gradient(circle at 35% 30%, #fef08a 0%, #eab308 40%, #854d0e 80%, #3a1a00 100%)",
-    elementType: "ELECTRIC",
-    evolvesText: "Evolves: Pikachu, Eevee, Magneton",
-    description: "A stone bearing a lightning-bolt cluster. Triggers electrical evolutions.",
-    price: 200,
-  },
-  {
-    id: "gem-leaf",
-    name: "LEAF STONE",
-    slug: "leaf-stone",
-    orbLetter: "L",
-    orbGradient:
-      "radial-gradient(circle at 35% 30%, #86efac 0%, #16a34a 40%, #14532d 80%, #022c22 100%)",
-    elementType: "GRASS",
-    evolvesText: "Evolves: Gloom, Weepinbell, Exeggcute",
-    description: "A rare stone with an imprinted leaf pattern that causes grass evolution.",
-    price: 200,
-  },
-  {
-    id: "gem-moon",
-    name: "MOON STONE",
-    slug: "moon-stone",
-    orbLetter: "M",
-    orbGradient:
-      "radial-gradient(circle at 35% 30%, #c4b5fd 0%, #7c3aed 40%, #4c1d95 80%, #2e1065 100%)",
-    elementType: "COSMIC",
-    evolvesText: "Evolves: Nidorina, Clefairy, Jigglypuff",
-    description: "A peculiar stone that is as dark as the night sky. Induces lunar evolutions.",
-    price: 250,
-  },
-  {
-    id: "gem-sun",
-    name: "SUN STONE",
-    slug: "sun-stone",
-    orbLetter: "S",
-    orbGradient:
-      "radial-gradient(circle at 35% 30%, #fed7aa 0%, #ea580c 40%, #9a3412 80%, #431407 100%)",
-    elementType: "SOLAR",
-    evolvesText: "Evolves: Gloom, Sunkern, Cottonee",
-    description: "A warm stone shaped like the solar flare. Brings forth radiant evolutions.",
-    price: 250,
-  },
-];
-
-/* =========================================================================
-   Type Pill Badges Styling Map
-   ========================================================================= */
 const typePillColors: Record<string, string> = {
   NORMAL: "bg-[#9ca3af] text-black",
   FLYING: "bg-[#60a5fa] text-white",
@@ -458,69 +165,154 @@ const typePillColors: Record<string, string> = {
   POISON: "bg-[#a855f7] text-white",
   GHOST: "bg-[#6366f1] text-white",
   HEALING: "bg-[#34d399] text-black",
-  REVIVE: "bg-[#ec4899] text-white",
-  COSMIC: "bg-[#c084fc] text-black",
-  SOLAR: "bg-[#fb923c] text-black",
   EVOLUTION: "bg-[#a855f7] text-white",
 };
-
-const EMPTY_OWNED_IDS: number[] = [];
 
 export default function InventoryModal({
   isOpen,
   onClose,
   coins = 100,
   onCoinsChange,
-  ownedPokemonIds = EMPTY_OWNED_IDS,
+  ownedPokemonIds = [],
   onPokemonBought,
   onPotionBought,
   onGemStoneBought,
 }: InventoryModalProps) {
   const [activeTab, setActiveTab] = useState<MarketTab>("pokemon");
   const [currentCoins, setCurrentCoins] = useState<number>(coins);
-  const [ownedIds, setOwnedIds] = useState<Set<number>>(new Set(ownedPokemonIds));
-  const [ownedPotions, setOwnedPotions] = useState<Record<string, number>>({});
-  const [ownedGems, setOwnedGems] = useState<Record<string, number>>({});
+  const [catalog, setCatalog] = useState<{
+    pokemon: ShopPokemon[];
+    potions: ShopItem[];
+    stones: ShopItem[];
+    gems: ShopItem[];
+    minutesUntilRotation?: number;
+  }>({
+    pokemon: [],
+    potions: [],
+    stones: [],
+    gems: [],
+    minutesUntilRotation: 30,
+  });
 
-  // Feedback message / toast shown in the bottom bar
+  const [ownedIds, setOwnedIds] = useState<Set<string | number>>(
+    new Set(ownedPokemonIds)
+  );
+  const [ownedItemCounts, setOwnedItemCounts] = useState<Record<string, number>>(
+    {}
+  );
+  const [userDeck, setUserDeck] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [purchasingId, setPurchasingId] = useState<string | null>(null);
+
+  // Target selection modal when using an item
+  const [usingItem, setUsingItem] = useState<ShopItem | null>(null);
+
+  // Toast feedback
   const [toastMessage, setToastMessage] = useState<string>(
-    "Welcome to the Pokémon Market!"
+    "Welcome to the Poké Market!"
   );
   const [isToastError, setIsToastError] = useState<boolean>(false);
   const toastTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Sync coins when external prop changes
+  // Sync external coins
   useEffect(() => {
     setCurrentCoins(coins);
   }, [coins]);
 
-  // Sync owned IDs when external prop changes (using serialized list to prevent infinite loop)
-  const ownedIdsKey = ownedPokemonIds.join(",");
-  useEffect(() => {
-    if (ownedPokemonIds) {
-      setOwnedIds(new Set(ownedPokemonIds));
-    }
-  }, [ownedIdsKey]);
-
-  const showToast = (message: string, isError = false) => {
+  const showToast = useCallback((message: string, isError = false) => {
     if (toastTimeoutRef.current) {
       clearTimeout(toastTimeoutRef.current);
     }
     setToastMessage(message);
     setIsToastError(isError);
     toastTimeoutRef.current = setTimeout(() => {
-      // Return to default peaceful status or clear
-    }, 4000);
-  };
+      setToastMessage("Team PokéDex Ready");
+      setIsToastError(false);
+    }, 4500);
+  }, []);
+
+  // Fetch live shop catalog and inventory data from backend
+  const loadMarketData = useCallback(async () => {
+    if (!isOpen) return;
+    setIsLoading(true);
+
+    try {
+      const [shopRes, invRes] = await Promise.all([
+        fetch("/api/shop"),
+        fetch("/api/inventory"),
+      ]);
+
+      if (shopRes.ok) {
+        const shopJson = await shopRes.json();
+        const data = shopJson.data || shopJson;
+        if (data) {
+          setCatalog({
+            pokemon: data.pokemon || [],
+            potions: data.potions || [],
+            stones: data.stones || [],
+            gems: data.gems || [],
+            minutesUntilRotation: data.minutesUntilRotation || 30,
+          });
+        }
+      }
+
+      if (invRes.ok) {
+        const invJson = await invRes.json();
+        const invData = invJson.data || invJson;
+        if (invData) {
+          const counts: Record<string, number> = {};
+          for (const item of invData.items || []) {
+            counts[item.item_id] = (counts[item.item_id] || 0) + item.quantity;
+          }
+          setOwnedItemCounts(counts);
+
+          const deck = invData.pokemon || [];
+          setUserDeck(deck);
+
+          const owned = new Set<string | number>();
+          for (const p of deck) {
+            if (p.pokemon_id) owned.add(p.pokemon_id);
+            if (p.pokemon?.id) owned.add(p.pokemon.id);
+            if (p.pokemon?.pokedex_id) owned.add(p.pokemon.pokedex_id);
+          }
+          for (const id of ownedPokemonIds) {
+            owned.add(id);
+          }
+          setOwnedIds(owned);
+        }
+      }
+    } catch (err: any) {
+      console.error("Market fetch error:", err);
+      showToast("Failed to load live shop catalog", true);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [isOpen, ownedPokemonIds, showToast]);
+
+  useEffect(() => {
+    loadMarketData();
+  }, [loadMarketData]);
 
   const handleTabChange = (tab: MarketTab) => {
     sfx.playTabClick();
     setActiveTab(tab);
   };
 
-  // Buy Pokémon Handler - calls backend API
+  // Buy Pokémon from live backend
   const handleBuyPokemon = async (pokemon: ShopPokemon) => {
-    if (ownedIds.has(pokemon.id)) return;
+    if (ownedIds.has(pokemon.id) || ownedIds.has(pokemon.pokedex_id)) {
+      showToast("You already own this Pokémon!", true);
+      return;
+    }
+
+    if (userDeck.length >= 6) {
+      sfx.playError();
+      showToast(
+        "Deck is full (6/6)! You can only hold 6 Pokémon at a time (and fight with 3).",
+        true
+      );
+      return;
+    }
 
     if (currentCoins < pokemon.price) {
       sfx.playError();
@@ -531,82 +323,130 @@ export default function InventoryModal({
       return;
     }
 
+    setPurchasingId(pokemon.id);
+
     try {
-      const res = await fetch("/api/pokemon/buy", {
+      const res = await fetch("/api/shop", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          pokemon_id: pokemon.id,
+          type: "pokemon",
+          itemId: pokemon.id,
           price: pokemon.price,
         }),
       });
 
       const json = await res.json();
       if (!res.ok || !json.success) {
-        throw new Error(json.error?.message || json.error || "Failed to purchase");
+        throw new Error(json.error?.message || json.error || "Purchase failed");
       }
 
-      const nextCoins = json.coins ?? currentCoins - pokemon.price;
+      const nextCoins = json.data?.coins ?? (currentCoins - pokemon.price);
       setCurrentCoins(nextCoins);
       onCoinsChange?.(nextCoins);
 
       const updated = new Set(ownedIds);
       updated.add(pokemon.id);
+      updated.add(pokemon.pokedex_id);
       setOwnedIds(updated);
 
       sfx.playBuySuccess();
       showToast(`${pokemon.name} joined your team!`);
       onPokemonBought?.(pokemon);
+      loadMarketData();
     } catch (err: any) {
       sfx.playError();
       showToast(err.message || "Failed to buy Pokémon", true);
+    } finally {
+      setPurchasingId(null);
     }
   };
 
-  // Buy Potion Handler
-  const handleBuyPotion = (potion: ShopPotion) => {
-    if (currentCoins < potion.price) {
+  // Buy Item (Potion / Stone / Gem) from live backend
+  const handleBuyItem = async (item: ShopItem) => {
+    if (currentCoins < item.price) {
       sfx.playError();
       showToast(
-        `Not enough coins! Need ${potion.price - currentCoins} more.`,
+        `Not enough coins! Need ${item.price - currentCoins} more.`,
         true
       );
       return;
     }
 
-    const nextCoins = currentCoins - potion.price;
-    setCurrentCoins(nextCoins);
-    onCoinsChange?.(nextCoins);
+    setPurchasingId(item.id);
 
-    const nextQty = (ownedPotions[potion.id] || 0) + 1;
-    setOwnedPotions({ ...ownedPotions, [potion.id]: nextQty });
+    try {
+      const res = await fetch("/api/shop", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "item",
+          itemId: item.id,
+          price: item.price,
+        }),
+      });
 
-    sfx.playBuySuccess();
-    showToast(`Purchased 1x ${potion.name}! (Owned: ${nextQty})`);
-    onPotionBought?.(potion);
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error?.message || json.error || "Purchase failed");
+      }
+
+      const nextCoins = json.data?.coins ?? (currentCoins - item.price);
+      setCurrentCoins(nextCoins);
+      onCoinsChange?.(nextCoins);
+
+      const nextQty = (ownedItemCounts[item.id] || 0) + 1;
+      setOwnedItemCounts({ ...ownedItemCounts, [item.id]: nextQty });
+
+      sfx.playBuySuccess();
+      showToast(`Purchased 1x ${item.name}! (Bag: ${nextQty})`);
+
+      if (item.category === "potion") onPotionBought?.(item);
+      if (item.category === "stone") onGemStoneBought?.(item);
+    } catch (err: any) {
+      sfx.playError();
+      showToast(err.message || "Failed to purchase item", true);
+    } finally {
+      setPurchasingId(null);
+    }
   };
 
-  // Buy Gemstone Handler
-  const handleBuyGemStone = (stone: ShopGemStone) => {
-    if (currentCoins < stone.price) {
+  // Use Item on a selected Pokémon
+  const handleUseItemOnPokemon = async (targetUserPokemonId: string) => {
+    if (!usingItem) return;
+
+    try {
+      const res = await fetch("/api/inventory", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          itemId: usingItem.id,
+          userPokemonId: targetUserPokemonId,
+        }),
+      });
+
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error?.message || json.error || "Failed to use item");
+      }
+
+      sfx.playBuySuccess();
+      showToast(json.data?.message || `Used ${usingItem.name}!`);
+
+      // Decrement local inventory
+      const currentQty = ownedItemCounts[usingItem.id] || 1;
+      setOwnedItemCounts({
+        ...ownedItemCounts,
+        [usingItem.id]: Math.max(0, currentQty - 1),
+      });
+
+      setUsingItem(null);
+      loadMarketData();
+      onPokemonBought?.(null);
+    } catch (err: any) {
       sfx.playError();
-      showToast(
-        `Not enough coins! Need ${stone.price - currentCoins} more.`,
-        true
-      );
-      return;
+      showToast(err.message || "Failed to use item", true);
     }
-
-    const nextCoins = currentCoins - stone.price;
-    setCurrentCoins(nextCoins);
-    onCoinsChange?.(nextCoins);
-
-    const nextQty = (ownedGems[stone.id] || 0) + 1;
-    setOwnedGems({ ...ownedGems, [stone.id]: nextQty });
-
-    sfx.playBuySuccess();
-    showToast(`Acquired 1x ${stone.name}! Ready for evolution.`);
-    onGemStoneBought?.(stone);
   };
 
   const handleBack = () => {
@@ -620,8 +460,7 @@ export default function InventoryModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 md:p-6 bg-black/75 backdrop-blur-[3px] select-none">
       {/* Outer Wooden Frame Container */}
       <div className="relative w-full max-w-4xl bg-[#67381b] border-[4px] border-[#381a07] rounded-[28px] sm:rounded-[36px] shadow-[0_16px_36px_rgba(0,0,0,0.85),inset_0_2px_4px_rgba(255,255,255,0.18)] p-4 sm:p-6 md:p-8 flex flex-col max-h-[92vh] overflow-hidden">
-        
-        {/* Protruding Top Badge: "TRAINER SHOP" */}
+        {/* Protruding Top Badge */}
         <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-[#e84343] border-2 border-[#801428] rounded-full px-5 py-1 shadow-[0_4px_0_#4a0b16] z-10 flex items-center justify-center">
           <span className="text-[10px] sm:text-[11px] font-black tracking-widest text-white uppercase drop-shadow-[1px_1px_0_#4a0b16]">
             TRAINER SHOP
@@ -633,16 +472,25 @@ export default function InventoryModal({
           <h1 className="font-press-start text-xl sm:text-2xl md:text-3xl text-[#ffe272] tracking-wider uppercase drop-shadow-[2px_2px_0_#381a07]">
             THE POKÉ MARKET
           </h1>
-          <p className="mt-1 text-xs sm:text-sm text-[#e8d5b5] font-semibold tracking-wide">
-            Spend your coins on new partners and potions.
-          </p>
+          <div className="flex items-center justify-center gap-2 sm:gap-3 mt-1.5 flex-wrap">
+            <span className="text-[10px] sm:text-xs font-mono font-bold bg-black/40 text-[#a5f3fc] px-2.5 py-0.5 rounded-full border border-[#0891b2]/40">
+              ROTATING EVERY 30 MINS • NEXT IN {catalog.minutesUntilRotation || 30}m
+            </span>
+            <span
+              className={`text-[10px] sm:text-xs font-mono font-bold px-2.5 py-0.5 rounded-full border ${
+                userDeck.length >= 6
+                  ? "bg-[#7f1d1d]/70 text-[#fca5a5] border-[#ef4444]/60"
+                  : "bg-black/40 text-[#fef08a] border-[#eab308]/40"
+              }`}
+            >
+              DECK: {userDeck.length}/6 POKÉMON (3 FOR BATTLE)
+            </span>
+          </div>
         </div>
 
         {/* Navigation Tabs & Balance Bar */}
         <div className="flex items-center justify-between gap-2 flex-wrap mb-4 sm:mb-5">
-          {/* 3 Tabs: Pokémon, Potions, Gem Stones (Replacing 'My Bag') */}
           <div className="flex items-center gap-1.5 sm:gap-2.5">
-            {/* Tab: Pokémon */}
             <button
               type="button"
               onClick={() => handleTabChange("pokemon")}
@@ -652,10 +500,9 @@ export default function InventoryModal({
                   : "bg-[#3e2010] text-[#cbb393] hover:text-[#ffe272] border-2 border-[#261206] shadow-[0_3px_0_#180b03] hover:bg-[#4a2714]"
               }`}
             >
-              Pokémon
+              Pokémon ({catalog.pokemon.length})
             </button>
 
-            {/* Tab: Potions */}
             <button
               type="button"
               onClick={() => handleTabChange("potions")}
@@ -665,10 +512,9 @@ export default function InventoryModal({
                   : "bg-[#3e2010] text-[#cbb393] hover:text-[#ffe272] border-2 border-[#261206] shadow-[0_3px_0_#180b03] hover:bg-[#4a2714]"
               }`}
             >
-              Potions
+              Potions ({catalog.potions.length})
             </button>
 
-            {/* Tab: Gem Stones (Evolution Stones) */}
             <button
               type="button"
               onClick={() => handleTabChange("gemstones")}
@@ -678,11 +524,11 @@ export default function InventoryModal({
                   : "bg-[#3e2010] text-[#cbb393] hover:text-[#ffe272] border-2 border-[#261206] shadow-[0_3px_0_#180b03] hover:bg-[#4a2714]"
               }`}
             >
-              Gem Stones
+              Gem Stones ({catalog.stones.length + catalog.gems.length})
             </button>
           </div>
 
-          {/* Coin Balance Pill (Top-Right) */}
+          {/* Coin Balance Pill */}
           <div className="flex items-center gap-2 bg-[#3e2010] border-2 border-[#261206] rounded-xl px-3 sm:px-4 py-1.5 shadow-[inset_0_2px_4px_rgba(0,0,0,0.6)]">
             <div className="h-4 w-4 rounded-full bg-[#facc15] border border-[#a16207] shadow-[0_1px_2px_rgba(0,0,0,0.5)] flex items-center justify-center">
               <div className="h-2 w-2 rounded-full border border-[#ca8a04]" />
@@ -693,281 +539,333 @@ export default function InventoryModal({
           </div>
         </div>
 
-        {/* Scrollable / Grid Content Area */}
+        {/* Scrollable Catalog Area */}
         <div className="flex-1 overflow-y-auto pr-1 pb-2 custom-scrollbar max-h-[56vh]">
-          
-          {/* =============================================================
-              TAB 1: POKÉMON GRID (3x2 Retro Cards Layout)
-             ============================================================= */}
-          {activeTab === "pokemon" && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
-              {DEFAULT_POKEMON_CATALOG.map((pokemon) => {
-                const isOwned = ownedIds.has(pokemon.id);
+          {isLoading ? (
+            <div className="py-20 flex flex-col items-center justify-center gap-3">
+              <div
+                className="h-10 w-10 rounded-full border-2 border-[#18242b] animate-bounce shadow-[0_4px_8px_rgba(0,0,0,0.5)]"
+                style={{
+                  backgroundImage:
+                    "radial-gradient(circle, white 0 18%, #18242b 19% 29%, transparent 30%), linear-gradient(to bottom, #e84343 0 46%, #18242b 46% 54%, white 54% 100%)",
+                }}
+              />
+              <span className="font-press-start text-xs text-[#ffe272] animate-pulse">
+                Fetching Live Catalog...
+              </span>
+            </div>
+          ) : (
+            <>
+              {/* TAB 1: POKÉMON GRID (Dynamic 6 Rotated Pokémon) */}
+              {activeTab === "pokemon" && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+                  {catalog.pokemon.map((pokemon) => {
+                    const isOwned =
+                      ownedIds.has(pokemon.id) ||
+                      ownedIds.has(pokemon.pokedex_id);
+                    const isBuying = purchasingId === pokemon.id;
 
-                return (
-                  <div
-                    key={pokemon.id}
-                    className="relative bg-[#381d0e] border-2 border-[#261206] rounded-2xl p-3.5 sm:p-4 flex flex-col items-center justify-between shadow-[inset_0_2px_6px_rgba(0,0,0,0.65),0_3px_0_#1d0d04] hover:border-[#522b15] transition-colors"
-                  >
-                    {/* Top: 3D Sphere Placeholder with Sprite Integration */}
-                    <div className="relative h-20 w-20 sm:h-22 sm:w-22 flex items-center justify-center my-1">
-                      {/* Authentic 3D Shaded Sphere Orb Placeholder (Matches reference image) */}
+                    return (
                       <div
-                        className="h-16 w-16 sm:h-18 sm:w-18 rounded-full border-2 border-black/40 flex items-center justify-center shadow-[inset_-2px_-4px_8px_rgba(0,0,0,0.7),inset_2px_2px_4px_rgba(255,255,255,0.4),0_6px_10px_rgba(0,0,0,0.6)] transition-transform duration-200"
-                        style={{
-                          background: pokemon.orbGradient,
-                        }}
+                        key={pokemon.id}
+                        className="relative bg-[#381d0e] border-2 border-[#261206] rounded-2xl p-3.5 sm:p-4 flex flex-col items-center justify-between shadow-[inset_0_2px_6px_rgba(0,0,0,0.65),0_3px_0_#1d0d04] hover:border-[#522b15] transition-colors"
                       >
-                        {/* Letter Identifier in pixel font */}
-                        <span className="font-press-start text-sm sm:text-base font-black text-white drop-shadow-[1px_2px_0_rgba(0,0,0,0.8)] opacity-90">
-                          {pokemon.orbLetter}
-                        </span>
-                      </div>
+                        {/* 3D Sphere Orb & Foreground Sprite */}
+                        <div className="relative h-20 w-20 sm:h-22 sm:w-22 flex items-center justify-center my-1">
+                          <div
+                            className="h-16 w-16 sm:h-18 sm:w-18 rounded-full border-2 border-black/40 flex items-center justify-center shadow-[inset_-2px_-4px_8px_rgba(0,0,0,0.7),inset_2px_2px_4px_rgba(255,255,255,0.4),0_6px_10px_rgba(0,0,0,0.6)]"
+                            style={{ background: pokemon.orbGradient }}
+                          >
+                            <span className="font-press-start text-sm sm:text-base font-black text-white drop-shadow-[1px_2px_0_rgba(0,0,0,0.8)] opacity-90">
+                              {pokemon.orbLetter}
+                            </span>
+                          </div>
 
-                      {/* Foreground Sprite: Fetched from GitHub / PokeAPI assets */}
-                      <div className="absolute inset-0 flex items-center justify-center pointer-events-none hover:scale-110 transition-transform">
-                        <PokemonSprite
-                          pokemonId={pokemon.id}
-                          name={pokemon.name}
-                          size={76}
-                          className="drop-shadow-[0_4px_8px_rgba(0,0,0,0.75)]"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Pokémon Name */}
-                    <h2 className="font-press-start text-xs sm:text-sm font-black text-[#ffe272] tracking-wider uppercase drop-shadow-[1px_1px_0_#241005] mt-1">
-                      {pokemon.name}
-                    </h2>
-
-                    {/* Type Badges */}
-                    <div className="flex items-center gap-1.5 my-1.5 flex-wrap justify-center">
-                      {pokemon.types.map((type) => (
-                        <span
-                          key={type}
-                          className={`text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full shadow-[0_1px_2px_rgba(0,0,0,0.5)] ${
-                            typePillColors[type] || "bg-stone-600 text-white"
-                          }`}
-                        >
-                          {type}
-                        </span>
-                      ))}
-                    </div>
-
-                    {/* Stats 2x2 Grid */}
-                    <div className="w-full bg-[#2a1408]/80 rounded-xl px-3 py-2 border border-[#1f0e05] my-2 text-[10px] sm:text-[11px] font-mono text-[#d6c7af]">
-                      <div className="flex items-center justify-between mb-0.5">
-                        <span className="font-bold text-[#b8a48b]">HP</span>
-                        <span className="font-black text-[#fef3c7]">{pokemon.hp}</span>
-                        <span className="font-bold text-[#b8a48b] ml-4">ATK</span>
-                        <span className="font-black text-[#fef3c7]">{pokemon.attack}</span>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-[#b8a48b]">DEF</span>
-                        <span className="font-black text-[#fef3c7]">{pokemon.defense}</span>
-                        <span className="font-bold text-[#b8a48b] ml-4">SPD</span>
-                        <span className="font-black text-[#fef3c7]">{pokemon.speed}</span>
-                      </div>
-                    </div>
-
-                    {/* Action Button: BUY or OWNED */}
-                    <div className="w-full mt-1">
-                      {isOwned ? (
-                        <div className="w-full py-2 rounded-xl bg-[#231208] border border-[#170b04] text-center font-press-start text-[10px] sm:text-xs text-[#8c7464] tracking-wider uppercase cursor-default">
-                          OWNED
+                          <div className="absolute inset-0 flex items-center justify-center pointer-events-none hover:scale-110 transition-transform">
+                            <PokemonSprite
+                              pokemonId={pokemon.pokedex_id}
+                              src={pokemon.sprite_url}
+                              name={pokemon.name}
+                              size={76}
+                              className="drop-shadow-[0_4px_8px_rgba(0,0,0,0.75)]"
+                            />
+                          </div>
                         </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => handleBuyPokemon(pokemon)}
-                          className="cursor-pointer w-full py-2 rounded-xl bg-[#534036] hover:bg-[#654e42] active:translate-y-0.5 border-2 border-[#2b170c] text-center font-press-start text-[10px] sm:text-xs text-[#ffe272] tracking-wider uppercase shadow-[0_3px_0_#1c0c05] transition-all flex items-center justify-center gap-1.5"
-                        >
-                          <div className="h-3 w-3 rounded-full bg-[#facc15] border border-[#a16207] shrink-0" />
-                          <span>{pokemon.price} BUY</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
 
-          {/* =============================================================
-              TAB 2: POTIONS GRID
-             ============================================================= */}
-          {activeTab === "potions" && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
-              {DEFAULT_POTION_CATALOG.map((potion) => {
-                const count = ownedPotions[potion.id] || 0;
+                        {/* Name */}
+                        <h2 className="font-press-start text-xs sm:text-sm font-black text-[#ffe272] tracking-wider uppercase drop-shadow-[1px_1px_0_#241005] mt-1 text-center">
+                          {pokemon.name}
+                        </h2>
 
-                return (
-                  <div
-                    key={potion.id}
-                    className="relative bg-[#381d0e] border-2 border-[#261206] rounded-2xl p-3.5 sm:p-4 flex flex-col items-center justify-between shadow-[inset_0_2px_6px_rgba(0,0,0,0.65),0_3px_0_#1d0d04] hover:border-[#522b15] transition-colors"
-                  >
-                    {/* Top: 3D Potion Orb & Sprite */}
-                    <div className="relative h-20 w-20 sm:h-22 sm:w-22 flex items-center justify-center my-1">
+                        {/* Type Badges */}
+                        <div className="flex items-center gap-1.5 my-1.5 flex-wrap justify-center">
+                          {pokemon.types.map((type) => (
+                            <span
+                              key={type}
+                              className={`text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full shadow-[0_1px_2px_rgba(0,0,0,0.5)] ${
+                                typePillColors[type] || "bg-stone-600 text-white"
+                              }`}
+                            >
+                              {type}
+                            </span>
+                          ))}
+                        </div>
+
+                        {/* Real Base Stats */}
+                        <div className="w-full bg-[#2a1408]/80 rounded-xl px-3 py-2 border border-[#1f0e05] my-2 text-[10px] sm:text-[11px] font-mono text-[#d6c7af]">
+                          <div className="flex items-center justify-between mb-0.5">
+                            <span className="font-bold text-[#b8a48b]">HP</span>
+                            <span className="font-black text-[#fef3c7]">
+                              {pokemon.hp}
+                            </span>
+                            <span className="font-bold text-[#b8a48b] ml-4">
+                              ATK
+                            </span>
+                            <span className="font-black text-[#fef3c7]">
+                              {pokemon.attack}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-[#b8a48b]">DEF</span>
+                            <span className="font-black text-[#fef3c7]">
+                              {pokemon.defense}
+                            </span>
+                            <span className="font-bold text-[#b8a48b] ml-4">
+                              SPD
+                            </span>
+                            <span className="font-black text-[#fef3c7]">
+                              {pokemon.speed}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Action Button */}
+                        <div className="w-full mt-1">
+                          {isOwned ? (
+                            <div className="w-full py-2 rounded-xl bg-[#231208] border border-[#170b04] text-center font-press-start text-[10px] sm:text-xs text-[#8c7464] tracking-wider uppercase cursor-default">
+                              OWNED
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={isBuying}
+                              onClick={() => handleBuyPokemon(pokemon)}
+                              className="cursor-pointer w-full py-2 rounded-xl bg-[#534036] hover:bg-[#654e42] active:translate-y-0.5 border-2 border-[#2b170c] text-center font-press-start text-[10px] sm:text-xs text-[#ffe272] tracking-wider uppercase shadow-[0_3px_0_#1c0c05] transition-all flex items-center justify-center gap-1.5 disabled:opacity-50"
+                            >
+                              <div className="h-3 w-3 rounded-full bg-[#facc15] border border-[#a16207] shrink-0" />
+                              <span>{isBuying ? "BUYING..." : `${pokemon.price} BUY`}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* TAB 2: POTIONS GRID */}
+              {activeTab === "potions" && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+                  {catalog.potions.map((potion) => {
+                    const count = ownedItemCounts[potion.id] || 0;
+                    const isBuying = purchasingId === potion.id;
+
+                    return (
                       <div
-                        className="h-16 w-16 sm:h-18 sm:w-18 rounded-full border-2 border-black/40 flex items-center justify-center shadow-[inset_-2px_-4px_8px_rgba(0,0,0,0.7),inset_2px_2px_4px_rgba(255,255,255,0.4),0_6px_10px_rgba(0,0,0,0.6)]"
-                        style={{
-                          background: potion.orbGradient,
-                        }}
+                        key={potion.id}
+                        className="relative bg-[#381d0e] border-2 border-[#261206] rounded-2xl p-3.5 sm:p-4 flex flex-col items-center justify-between shadow-[inset_0_2px_6px_rgba(0,0,0,0.65),0_3px_0_#1d0d04] hover:border-[#522b15] transition-colors"
                       >
-                        <span className="font-press-start text-sm sm:text-base font-black text-white drop-shadow-[1px_2px_0_rgba(0,0,0,0.8)] opacity-90">
-                          {potion.orbLetter}
-                        </span>
+                        {/* Sprite */}
+                        <div className="relative h-20 w-20 sm:h-22 sm:w-22 flex items-center justify-center my-1">
+                          <div className="h-16 w-16 sm:h-18 sm:w-18 rounded-full border-2 border-black/40 flex items-center justify-center bg-gradient-to-br from-[#9333ea] to-[#4c1d95] shadow-[inset_-2px_-4px_8px_rgba(0,0,0,0.7),inset_2px_2px_4px_rgba(255,255,255,0.4),0_6px_10px_rgba(0,0,0,0.6)]">
+                            <span className="font-press-start text-sm sm:text-base font-black text-white drop-shadow-[1px_2px_0_rgba(0,0,0,0.8)] opacity-90">
+                              {potion.name.charAt(0)}
+                            </span>
+                          </div>
+
+                          <div className="absolute inset-0 flex items-center justify-center pointer-events-none hover:scale-110 transition-transform">
+                            {potion.sprite_url ? (
+                              <Image
+                                src={potion.sprite_url}
+                                alt={potion.name}
+                                width={54}
+                                height={54}
+                                className="drop-shadow-[0_4px_6px_rgba(0,0,0,0.75)]"
+                                unoptimized
+                              />
+                            ) : (
+                              <ItemSprite itemName={potion.name} size={54} />
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Name */}
+                        <h2 className="font-press-start text-xs sm:text-sm font-black text-[#ffe272] tracking-wider uppercase drop-shadow-[1px_1px_0_#241005] mt-1 text-center">
+                          {potion.name}
+                        </h2>
+
+                        {/* Category & Effect Value */}
+                        <div className="flex items-center gap-1.5 my-1.5 flex-wrap justify-center">
+                          <span className="text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#10b981] text-black shadow-[0_1px_2px_rgba(0,0,0,0.5)]">
+                            HEALING
+                          </span>
+                          <span className="text-[10px] font-bold text-[#bbf7d0]">
+                            {potion.effect_value >= 900
+                              ? "Full HP Restore"
+                              : `+${potion.effect_value} HP Recovery`}
+                          </span>
+                        </div>
+
+                        {/* Description */}
+                        <div className="w-full bg-[#2a1408]/80 rounded-xl px-3 py-2 border border-[#1f0e05] my-2 text-[10px] text-[#d6c7af] leading-relaxed text-center min-h-[44px] flex items-center justify-center">
+                          <p>{potion.description}</p>
+                        </div>
+
+                        {/* Buttons: Buy and Use */}
+                        <div className="w-full mt-1 flex flex-col gap-1.5">
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={isBuying}
+                              onClick={() => handleBuyItem(potion)}
+                              className="cursor-pointer flex-1 py-2 rounded-xl bg-[#534036] hover:bg-[#654e42] active:translate-y-0.5 border-2 border-[#2b170c] text-center font-press-start text-[10px] text-[#ffe272] tracking-wider uppercase shadow-[0_3px_0_#1c0c05] transition-all flex items-center justify-center gap-1 disabled:opacity-50"
+                            >
+                              <div className="h-2.5 w-2.5 rounded-full bg-[#facc15] border border-[#a16207] shrink-0" />
+                              <span>{isBuying ? "..." : `${potion.price} BUY`}</span>
+                            </button>
+
+                            {count > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setUsingItem(potion)}
+                                className="cursor-pointer px-3 py-2 rounded-xl bg-[#15803d] hover:bg-[#16a34a] active:translate-y-0.5 border-2 border-[#052e16] text-center font-press-start text-[10px] text-white tracking-wider uppercase shadow-[0_3px_0_#052e16]"
+                              >
+                                USE
+                              </button>
+                            )}
+                          </div>
+
+                          {count > 0 && (
+                            <span className="text-center text-[10px] font-bold text-[#cbb393]">
+                              In Bag: <span className="text-[#ffe272]">{count}</span>
+                            </span>
+                          )}
+                        </div>
                       </div>
+                    );
+                  })}
+                </div>
+              )}
 
-                      {/* Item Sprite from PokeAPI */}
-                      <div className="absolute inset-0 flex items-center justify-center pointer-events-none hover:scale-110 transition-transform">
-                        <ItemSprite
-                          itemName={potion.slug}
-                          size={54}
-                          className="drop-shadow-[0_4px_6px_rgba(0,0,0,0.75)]"
-                        />
-                      </div>
-                    </div>
+              {/* TAB 3: GEM STONES & EVOLUTION ITEMS */}
+              {activeTab === "gemstones" && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+                  {[...catalog.stones, ...catalog.gems].map((stone) => {
+                    const count = ownedItemCounts[stone.id] || 0;
+                    const isBuying = purchasingId === stone.id;
 
-                    {/* Potion Name */}
-                    <h2 className="font-press-start text-xs sm:text-sm font-black text-[#ffe272] tracking-wider uppercase drop-shadow-[1px_1px_0_#241005] mt-1 text-center">
-                      {potion.name}
-                    </h2>
+                    // Display evolution target text
+                    const evolvesTargetText =
+                      stone.effects && stone.effects.length > 0
+                        ? `Evolves: ${stone.effects
+                            .map((e) => e.pokemon_name.toUpperCase())
+                            .join(", ")}`
+                        : stone.category === "gem"
+                        ? "Stat Booster Gem"
+                        : "Evolution Catalyst";
 
-                    {/* Category Badge & Effect */}
-                    <div className="flex items-center gap-1.5 my-1.5 flex-wrap justify-center">
-                      <span
-                        className={`text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full shadow-[0_1px_2px_rgba(0,0,0,0.5)] ${
-                          typePillColors[potion.category] || "bg-emerald-600 text-white"
-                        }`}
-                      >
-                        {potion.category}
-                      </span>
-                      <span className="text-[10px] font-bold text-[#bbf7d0]">
-                        {potion.effect}
-                      </span>
-                    </div>
-
-                    {/* Description Box */}
-                    <div className="w-full bg-[#2a1408]/80 rounded-xl px-3 py-2 border border-[#1f0e05] my-2 text-[10px] text-[#d6c7af] leading-relaxed text-center min-h-[44px] flex items-center justify-center">
-                      <p>{potion.description}</p>
-                    </div>
-
-                    {/* Action Button: BUY + Quantity Owned */}
-                    <div className="w-full mt-1 flex flex-col gap-1">
-                      <button
-                        type="button"
-                        onClick={() => handleBuyPotion(potion)}
-                        className="cursor-pointer w-full py-2 rounded-xl bg-[#534036] hover:bg-[#654e42] active:translate-y-0.5 border-2 border-[#2b170c] text-center font-press-start text-[10px] sm:text-xs text-[#ffe272] tracking-wider uppercase shadow-[0_3px_0_#1c0c05] transition-all flex items-center justify-center gap-1.5"
-                      >
-                        <div className="h-3 w-3 rounded-full bg-[#facc15] border border-[#a16207] shrink-0" />
-                        <span>{potion.price} BUY</span>
-                      </button>
-
-                      {count > 0 && (
-                        <span className="text-center text-[10px] font-bold text-[#cbb393]">
-                          In Bag: <span className="text-[#ffe272]">{count}</span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {/* =============================================================
-              TAB 3: GEM STONES (Evolution Stones)
-             ============================================================= */}
-          {activeTab === "gemstones" && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
-              {DEFAULT_GEMSTONE_CATALOG.map((stone) => {
-                const count = ownedGems[stone.id] || 0;
-
-                return (
-                  <div
-                    key={stone.id}
-                    className="relative bg-[#381d0e] border-2 border-[#261206] rounded-2xl p-3.5 sm:p-4 flex flex-col items-center justify-between shadow-[inset_0_2px_6px_rgba(0,0,0,0.65),0_3px_0_#1d0d04] hover:border-[#522b15] transition-colors"
-                  >
-                    {/* Top: 3D Gemstone Orb & Sprite */}
-                    <div className="relative h-20 w-20 sm:h-22 sm:w-22 flex items-center justify-center my-1">
+                    return (
                       <div
-                        className="h-16 w-16 sm:h-18 sm:w-18 rounded-full border-2 border-black/40 flex items-center justify-center shadow-[inset_-2px_-4px_8px_rgba(0,0,0,0.7),inset_2px_2px_4px_rgba(255,255,255,0.4),0_6px_10px_rgba(0,0,0,0.6)]"
-                        style={{
-                          background: stone.orbGradient,
-                        }}
+                        key={stone.id}
+                        className="relative bg-[#381d0e] border-2 border-[#261206] rounded-2xl p-3.5 sm:p-4 flex flex-col items-center justify-between shadow-[inset_0_2px_6px_rgba(0,0,0,0.65),0_3px_0_#1d0d04] hover:border-[#522b15] transition-colors"
                       >
-                        <span className="font-press-start text-sm sm:text-base font-black text-white drop-shadow-[1px_2px_0_rgba(0,0,0,0.8)] opacity-90">
-                          {stone.orbLetter}
-                        </span>
+                        {/* Sprite */}
+                        <div className="relative h-20 w-20 sm:h-22 sm:w-22 flex items-center justify-center my-1">
+                          <div className="h-16 w-16 sm:h-18 sm:w-18 rounded-full border-2 border-black/40 flex items-center justify-center bg-gradient-to-br from-[#ea580c] to-[#7c2d12] shadow-[inset_-2px_-4px_8px_rgba(0,0,0,0.7),inset_2px_2px_4px_rgba(255,255,255,0.4),0_6px_10px_rgba(0,0,0,0.6)]">
+                            <span className="font-press-start text-sm sm:text-base font-black text-white drop-shadow-[1px_2px_0_rgba(0,0,0,0.8)] opacity-90">
+                              {stone.name.charAt(0)}
+                            </span>
+                          </div>
+
+                          <div className="absolute inset-0 flex items-center justify-center pointer-events-none hover:scale-110 transition-transform">
+                            {stone.sprite_url ? (
+                              <Image
+                                src={stone.sprite_url}
+                                alt={stone.name}
+                                width={54}
+                                height={54}
+                                className="drop-shadow-[0_4px_6px_rgba(0,0,0,0.75)]"
+                                unoptimized
+                              />
+                            ) : (
+                              <ItemSprite itemName={stone.name} size={54} />
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Name */}
+                        <h2 className="font-press-start text-xs sm:text-sm font-black text-[#ffe272] tracking-wider uppercase drop-shadow-[1px_1px_0_#241005] mt-1 text-center">
+                          {stone.name}
+                        </h2>
+
+                        {/* Badges */}
+                        <div className="flex items-center gap-1.5 my-1.5 flex-wrap justify-center">
+                          <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-[#7c3aed] text-white">
+                            {stone.category === "stone" ? "EVOLUTION" : "STAT GEM"}
+                          </span>
+                        </div>
+
+                        {/* Targets Box */}
+                        <div className="w-full bg-[#2a1408]/80 rounded-xl px-3 py-2 border border-[#1f0e05] my-2 text-[10px] text-[#d6c7af] text-center min-h-[44px] flex flex-col justify-center">
+                          <span className="font-bold text-[#fef3c7]">
+                            {evolvesTargetText}
+                          </span>
+                          <span className="text-[9px] text-[#9ca3af] mt-0.5">
+                            {stone.description}
+                          </span>
+                        </div>
+
+                        {/* Buttons: Buy and Use */}
+                        <div className="w-full mt-1 flex flex-col gap-1.5">
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={isBuying}
+                              onClick={() => handleBuyItem(stone)}
+                              className="cursor-pointer flex-1 py-2 rounded-xl bg-[#534036] hover:bg-[#654e42] active:translate-y-0.5 border-2 border-[#2b170c] text-center font-press-start text-[10px] text-[#ffe272] tracking-wider uppercase shadow-[0_3px_0_#1c0c05] transition-all flex items-center justify-center gap-1 disabled:opacity-50"
+                            >
+                              <div className="h-2.5 w-2.5 rounded-full bg-[#facc15] border border-[#a16207] shrink-0" />
+                              <span>{isBuying ? "..." : `${stone.price} BUY`}</span>
+                            </button>
+
+                            {count > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setUsingItem(stone)}
+                                className="cursor-pointer px-3 py-2 rounded-xl bg-[#7c3aed] hover:bg-[#8b5cf6] active:translate-y-0.5 border-2 border-[#3b0764] text-center font-press-start text-[10px] text-white tracking-wider uppercase shadow-[0_3px_0_#3b0764]"
+                              >
+                                USE
+                              </button>
+                            )}
+                          </div>
+
+                          {count > 0 && (
+                            <span className="text-center text-[10px] font-bold text-[#cbb393]">
+                              Owned: <span className="text-[#ffe272]">{count}</span>
+                            </span>
+                          )}
+                        </div>
                       </div>
-
-                      {/* Item Sprite from PokeAPI */}
-                      <div className="absolute inset-0 flex items-center justify-center pointer-events-none hover:scale-110 transition-transform">
-                        <ItemSprite
-                          itemName={stone.slug}
-                          size={54}
-                          className="drop-shadow-[0_4px_6px_rgba(0,0,0,0.75)]"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Stone Name */}
-                    <h2 className="font-press-start text-xs sm:text-sm font-black text-[#ffe272] tracking-wider uppercase drop-shadow-[1px_1px_0_#241005] mt-1 text-center">
-                      {stone.name}
-                    </h2>
-
-                    {/* Evolution Badge */}
-                    <div className="flex items-center gap-1.5 my-1.5 flex-wrap justify-center">
-                      <span
-                        className={`text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full shadow-[0_1px_2px_rgba(0,0,0,0.5)] ${
-                          typePillColors[stone.elementType] || "bg-purple-600 text-white"
-                        }`}
-                      >
-                        {stone.elementType}
-                      </span>
-                      <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-[#7c3aed] text-white">
-                        EVOLUTION
-                      </span>
-                    </div>
-
-                    {/* Evolves Targets Box */}
-                    <div className="w-full bg-[#2a1408]/80 rounded-xl px-3 py-2 border border-[#1f0e05] my-2 text-[10px] text-[#d6c7af] text-center min-h-[44px] flex flex-col justify-center">
-                      <span className="font-bold text-[#fef3c7]">
-                        {stone.evolvesText}
-                      </span>
-                      <span className="text-[9px] text-[#9ca3af] mt-0.5">
-                        Triggers partner evolution
-                      </span>
-                    </div>
-
-                    {/* Action Button: BUY + Quantity Owned */}
-                    <div className="w-full mt-1 flex flex-col gap-1">
-                      <button
-                        type="button"
-                        onClick={() => handleBuyGemStone(stone)}
-                        className="cursor-pointer w-full py-2 rounded-xl bg-[#534036] hover:bg-[#654e42] active:translate-y-0.5 border-2 border-[#2b170c] text-center font-press-start text-[10px] sm:text-xs text-[#ffe272] tracking-wider uppercase shadow-[0_3px_0_#1c0c05] transition-all flex items-center justify-center gap-1.5"
-                      >
-                        <div className="h-3 w-3 rounded-full bg-[#facc15] border border-[#a16207] shrink-0" />
-                        <span>{stone.price} BUY</span>
-                      </button>
-
-                      {count > 0 && (
-                        <span className="text-center text-[10px] font-bold text-[#cbb393]">
-                          Owned: <span className="text-[#ffe272]">{count}</span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                    );
+                  })}
+                </div>
+              )}
+            </>
           )}
         </div>
 
-        {/* Modal Bottom Bar: Back Button & Notification Status Message */}
+        {/* Modal Bottom Bar */}
         <div className="pt-3 sm:pt-4 mt-2 border-t border-[#4a2612] flex items-center justify-between gap-3 flex-wrap">
-          {/* Back Button (Orange / Yellow retro pixel button matching screenshot) */}
           <button
             type="button"
             onClick={handleBack}
@@ -976,7 +874,7 @@ export default function InventoryModal({
             ← BACK
           </button>
 
-          {/* Toast / Notification Status Message (Center of bottom bar) */}
+          {/* Toast / Notification Status */}
           <div className="flex-1 text-center min-w-[200px]">
             {toastMessage && (
               <span
@@ -991,13 +889,75 @@ export default function InventoryModal({
             )}
           </div>
 
-          {/* Right Spacer / Balance Tag */}
           <div className="hidden sm:block text-[11px] font-bold text-[#cbb393]/80">
             TEAM POKÉDEX READY
           </div>
         </div>
       </div>
+
+      {/* Target Pokémon Selection Sub-Modal for Using Item */}
+      {usingItem && (
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="relative w-full max-w-md bg-[#542d13] border-[3px] border-[#291204] rounded-3xl p-5 shadow-[0_12px_28px_rgba(0,0,0,0.9)] text-center">
+            <h3 className="font-press-start text-sm text-[#ffe272] uppercase mb-1">
+              USE {usingItem.name}
+            </h3>
+            <p className="text-xs text-[#e8d5b5] mb-4">
+              Select a partner Pokémon to apply this effect:
+            </p>
+
+            <div className="flex flex-col gap-2 max-h-[40vh] overflow-y-auto pr-1">
+              {userDeck.length === 0 ? (
+                <p className="text-xs text-[#cbb393] py-4">No Pokémon in deck</p>
+              ) : (
+                userDeck.map((p) => {
+                  const pokeName = (p.pokemon?.name || "Pokémon").toUpperCase();
+                  const hp = p.current_hp ?? p.pokemon?.hp ?? 50;
+                  const maxHp = p.pokemon?.hp ?? 50;
+
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => handleUseItemOnPokemon(p.id)}
+                      className="cursor-pointer flex items-center justify-between p-3 rounded-2xl bg-[#3a1d0b] hover:bg-[#4a260f] border-2 border-[#200e03] text-left transition-all"
+                    >
+                      <div className="flex items-center gap-3">
+                        <PokemonSprite
+                          pokemonId={p.pokemon?.sprite_url || p.pokemon?.id}
+                          src={p.pokemon?.sprite_url}
+                          name={pokeName}
+                          size={44}
+                        />
+                        <div>
+                          <span className="font-press-start text-[11px] text-[#ffe272] block">
+                            {p.nickname || pokeName}
+                          </span>
+                          <span className="text-[10px] text-[#cbb393] font-mono">
+                            LV. {p.level || 5} • HP: {hp}/{maxHp}
+                          </span>
+                        </div>
+                      </div>
+
+                      <span className="text-[10px] font-black uppercase text-[#86efac] px-2.5 py-1 rounded-lg bg-black/40 border border-[#86efac]/30">
+                        APPLY
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setUsingItem(null)}
+              className="cursor-pointer mt-4 px-4 py-2 rounded-xl bg-[#3e2010] hover:bg-[#4a2714] border-2 border-[#261206] text-xs font-black text-[#e8d5b5] uppercase"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
-

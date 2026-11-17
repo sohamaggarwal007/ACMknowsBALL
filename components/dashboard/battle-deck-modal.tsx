@@ -79,6 +79,31 @@ export default function BattleDeckModal({
     }
   };
 
+  const handleReleasePokemon = async (e: React.MouseEvent, pokeId: string) => {
+    e.stopPropagation();
+    if (deck.length <= 3) {
+      setErrorMessage("You cannot release this Pokémon! You must always keep at least 3 Pokémon to fight in battles.");
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/pokemon/deck?id=${pokeId}`, {
+        method: "DELETE",
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error?.message || json.error || "Failed to release Pokémon");
+      }
+      const updatedDeck = json.data?.deck || json.deck || [];
+      const updatedTeam = json.data?.activeTeam || json.activeTeam || [];
+      setDeck(updatedDeck);
+      setSelectedIds((prev) => prev.filter((id) => id !== pokeId));
+      onDeckUpdated(updatedTeam);
+    } catch (err: any) {
+      setErrorMessage(err.message || "Failed to release Pokémon");
+    }
+  };
+
   const handleSaveDeck = async () => {
     if (selectedIds.length !== 3) {
       setErrorMessage("Please choose exactly 3 active Pokémon for your battle deck.");
@@ -151,6 +176,18 @@ export default function BattleDeckModal({
           {errorMessage && (
             <div className="mb-3 rounded-xl border-2 border-[#991b1b] bg-[#ef4444]/20 p-2 text-center text-xs font-bold text-[#fca5a5]">
               {errorMessage}
+            </div>
+          )}
+
+          {/* Under 3 Pokemon Notice */}
+          {!isLoading && deck.length > 0 && deck.length < 3 && (
+            <div className="mb-4 rounded-xl border-2 border-[#b45309] bg-[#78350f]/80 p-2.5 text-center">
+              <p className="text-xs font-bold text-[#fef3c7]">
+                You have {deck.length} of 3 Pokémon needed to battle.
+              </p>
+              <p className="text-[11px] text-[#ffe272] mt-0.5 font-bold">
+                Visit the Shop to recruit more Pokémon with your coins!
+              </p>
             </div>
           )}
 
@@ -236,6 +273,17 @@ export default function BattleDeckModal({
                         </span>
                       )}
                     </div>
+
+                    {/* Release Button (Only available if user has > 3 Pokemon and this one is not currently selected) */}
+                    {deck.length > 3 && !isSelected && (
+                      <button
+                        type="button"
+                        onClick={(e) => handleReleasePokemon(e, poke.id)}
+                        className="mt-2 text-[9px] font-bold text-[#fca5a5] hover:text-white bg-black/40 hover:bg-[#991b1b] px-2 py-0.5 rounded border border-[#ef4444]/40 uppercase transition-all"
+                      >
+                        Release
+                      </button>
+                    )}
                   </div>
                 );
               })}

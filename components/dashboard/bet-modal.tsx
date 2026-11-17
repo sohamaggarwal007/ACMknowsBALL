@@ -3,7 +3,8 @@
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import PixelButton from "@/components/ui/pixel-button";
-import { getSocket } from "@/lib/socket";
+import { getSocket, connectSocket, disconnectSocket } from "@/lib/socket";
+import { createClient } from "@/lib/supabase/client";
 import type { UserPokemonRecord } from "@/lib/services/pokemon.service";
 
 interface BetModalProps {
@@ -41,10 +42,12 @@ export default function BetModal({
       setIsSearching(false);
       setErrorMessage(null);
       setMatchFoundData(null);
+      disconnectSocket();
       return;
     }
 
-    const socket = getSocket();
+    // Connect socket strictly when opening BetModal
+    const socket = connectSocket();
     if (!socket) return;
 
     function handleQueueStatus(data: { status: string; message?: string }) {
@@ -90,12 +93,42 @@ export default function BetModal({
       socket.off("queue_status", handleQueueStatus);
       socket.off("match_found", handleMatchFound);
       socket.off("queue_error", handleQueueError);
+      disconnectSocket();
     };
   }, [isOpen, router]);
 
   if (!isOpen) return null;
 
-  const handleStartSearch = () => {
+  const handleStartSearch = async () => {
+    let effectiveUserId = userId;
+    let effectiveGameTag = gameTag;
+
+    // Safety fallback: ensure userId and gameTag are valid and non-empty
+    if (!effectiveUserId || !effectiveGameTag || effectiveGameTag === "TRAINER") {
+      try {
+        const supabase = createClient();
+        const { data: authData } = await supabase.auth.getUser();
+        if (authData.user?.id) {
+          effectiveUserId = authData.user.id;
+        }
+
+        const res = await fetch("/api/user/me");
+        if (res.ok) {
+          const json = await res.json();
+          const p = json.data?.player ?? json.player;
+          if (p?.id) effectiveUserId = p.id;
+          if (p?.game_tag) effectiveGameTag = p.game_tag;
+        }
+      } catch (err) {
+        console.error("Matchmaking user check error:", err);
+      }
+    }
+
+    if (!effectiveUserId || !effectiveGameTag) {
+      setErrorMessage("Unable to verify trainer profile. Please reload or sign in again.");
+      return;
+    }
+
     if (playerCoins < selectedBet) {
       setErrorMessage(`Insufficient coins! You need at least ${selectedBet} coins.`);
       return;
@@ -105,21 +138,24 @@ export default function BetModal({
     setIsSearching(true);
     setStatusMessage(`Entering ${selectedBet} coins queue...`);
 
-    const socket = getSocket();
+    const socket = connectSocket();
     socket.emit("join_queue", {
       betAmount: selectedBet,
-      userId,
-      gameTag,
+      userId: effectiveUserId,
+      gameTag: effectiveGameTag,
       pokemon: activePokemon,
     });
   };
 
   const handleCancelSearch = () => {
     const socket = getSocket();
-    socket.emit("leave_queue", {
-      betAmount: selectedBet,
-      userId,
-    });
+    if (socket && socket.connected) {
+      socket.emit("leave_queue", {
+        betAmount: selectedBet,
+        userId,
+      });
+    }
+    disconnectSocket();
     setIsSearching(false);
     setStatusMessage("");
   };
@@ -127,6 +163,8 @@ export default function BetModal({
   const handleCloseModal = () => {
     if (isSearching) {
       handleCancelSearch();
+    } else {
+      disconnectSocket();
     }
     onClose();
   };

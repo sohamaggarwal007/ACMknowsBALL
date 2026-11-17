@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import PokemonSprite from "@/components/ui/pokemon-sprite";
-import { getSocket } from "@/lib/socket";
+import { getSocket, connectSocket, disconnectSocket } from "@/lib/socket";
 
 interface BattleMove {
   attack_id?: string;
@@ -87,7 +87,7 @@ export default function BattleArenaPage() {
           const matchRes = await fetch(`/api/match?roomId=${roomId}`);
           if (matchRes.ok) {
             const matchJson = await matchRes.json();
-            const state = matchJson.data?.battleState ?? matchJson.battleState;
+            const state = matchJson.data?.battleState ?? matchJson.battleState ?? (matchJson.data?.roomId ? matchJson.data : null);
             if (state && !isCancelled) {
               setBattleState(state);
               if (state.logs?.[0]) setDialogueText(state.logs[0]);
@@ -109,7 +109,7 @@ export default function BattleArenaPage() {
   useEffect(() => {
     if (!roomId || !currentUserId) return;
 
-    const socket = getSocket();
+    const socket = connectSocket();
     if (!socket) return;
 
     socket.emit("join_battle", { roomId, userId: currentUserId });
@@ -150,6 +150,7 @@ export default function BattleArenaPage() {
     return () => {
       socket.off("battle_state", onBattleState);
       socket.off("battle_error", onBattleError);
+      disconnectSocket();
     };
   }, [roomId, currentUserId]);
 

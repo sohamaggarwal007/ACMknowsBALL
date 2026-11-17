@@ -7,6 +7,7 @@ export const GET = apiHandler(async () => {
 
   if (!player || !player.onboarding) {
     return {
+      userId: user.id,
       player: "onboarding",
     };
   }
@@ -52,8 +53,12 @@ export const GET = apiHandler(async () => {
   }
 
   return {
+    userId: user.id,
     player: {
+      id: user.id,
       ...player,
+      coins: Number(player?.coins ?? 100),
+      score: Number(player?.score ?? 0),
       team,
     },
   };

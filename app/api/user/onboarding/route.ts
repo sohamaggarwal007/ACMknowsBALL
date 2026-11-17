@@ -34,6 +34,26 @@ export const POST = apiHandler(async (request) => {
     onboardingSchema
   );
 
+  // Check if user already owns any starter/pokemon to prevent duplicate starters
+  const { data: existingTeam } = await supabase
+    .from("user_pokemon")
+    .select("id, pokemon_id, is_active")
+    .eq("user_id", user.id)
+    .order("acquired_at", { ascending: true })
+    .limit(1);
+
+  if (existingTeam && existingTeam.length > 0) {
+    const updatedUser = await onboardUser(supabase, {
+      userId: user.id,
+      gameTag: game_tag,
+    });
+    return {
+      message: "Onboarding completed successfully",
+      user: updatedUser,
+      pokemon: existingTeam[0],
+    };
+  }
+
   // 3. Try atomic PostgreSQL RPC first if available
   const { data: rpcData, error: rpcError } = await supabase.rpc(
     "complete_user_onboarding",

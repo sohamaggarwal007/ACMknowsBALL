@@ -8,6 +8,7 @@ import { useLogout } from "@/lib/hooks/use-logout";
 import { createClient } from "@/lib/supabase/client";
 import PixelButton from "@/components/ui/pixel-button";
 import PokemonSprite from "@/components/ui/pokemon-sprite";
+import { getPokemonSpriteUrl } from "@/lib/pokemon/sprites";
 import Leaderboard, { type LeaderEntry } from "./leaderboard";
 import OnboardingWizard from "./onboarding-wizard";
 import BetModal from "./bet-modal";
@@ -62,19 +63,29 @@ export default function LandingScreen() {
 
       const json = await res.json();
       const p = json.data?.player ?? json.player;
+      const userId = json.data?.userId ?? json.userId ?? (typeof p === "object" ? p?.id : undefined);
 
       if (!p || p === "onboarding" || !p.onboarding || !p.team || p.team.length === 0) {
         if (p && typeof p === "object") {
           setPlayerProfile({
             ...p,
+            id: p.id || userId,
             coins: Number(p.coins ?? 100),
             score: Number(p.score ?? 0),
           });
+        } else if (userId) {
+          setPlayerProfile((prev) => ({
+            ...prev,
+            id: userId,
+            coins: Number(prev?.coins ?? 100),
+            score: Number(prev?.score ?? 0),
+          }));
         }
         setNeedsOnboarding(true);
       } else {
         setPlayerProfile({
           ...p,
+          id: p.id || userId,
           coins: Number(p.coins ?? 0),
           score: Number(p.score ?? 0),
         });
@@ -135,8 +146,15 @@ export default function LandingScreen() {
   }, []);
 
   // Called after successful onboarding
-  const handleOnboardingSuccess = async () => {
+  const handleOnboardingSuccess = async (playerData?: { game_tag: string; coins?: number }) => {
     setIsLoading(true);
+    if (playerData) {
+      setPlayerProfile((prev) => ({
+        ...prev,
+        game_tag: playerData.game_tag,
+        coins: Number(playerData.coins ?? 100),
+      }));
+    }
     await checkUserStatus();
     setNeedsOnboarding(false);
   };
@@ -248,6 +266,7 @@ export default function LandingScreen() {
                 <div className="h-24 w-28 sm:h-32 sm:w-36 flex flex-col items-center justify-end pb-1">
                   <PokemonSprite
                     pokemonId={playerProfile.team[1].pokemon.sprite_url || playerProfile.team[1].pokemon.id}
+                    src={getPokemonSpriteUrl(playerProfile.team[1].pokemon.sprite_url || playerProfile.team[1].pokemon.id)}
                     name={playerProfile.team[1].pokemon.name}
                     size={96}
                     className="h-20 w-20 sm:h-24 sm:w-24 drop-shadow-[0_6px_6px_rgba(0,0,0,0.6)]"
@@ -271,6 +290,7 @@ export default function LandingScreen() {
                 <div className="h-28 w-32 sm:h-36 sm:w-44 flex flex-col items-center justify-end pb-1">
                   <PokemonSprite
                     pokemonId={playerProfile.team[0].pokemon.sprite_url || playerProfile.team[0].pokemon.id}
+                    src={getPokemonSpriteUrl(playerProfile.team[0].pokemon.sprite_url || playerProfile.team[0].pokemon.id)}
                     name={playerProfile.team[0].pokemon.name}
                     size={112}
                     className="h-24 w-24 sm:h-28 sm:w-28 drop-shadow-[0_8px_8px_rgba(0,0,0,0.7)]"
@@ -294,6 +314,7 @@ export default function LandingScreen() {
                 <div className="h-24 w-28 sm:h-32 sm:w-36 flex flex-col items-center justify-end pb-1">
                   <PokemonSprite
                     pokemonId={playerProfile.team[2].pokemon.sprite_url || playerProfile.team[2].pokemon.id}
+                    src={getPokemonSpriteUrl(playerProfile.team[2].pokemon.sprite_url || playerProfile.team[2].pokemon.id)}
                     name={playerProfile.team[2].pokemon.name}
                     size={96}
                     className="h-20 w-20 sm:h-24 sm:w-24 drop-shadow-[0_6px_6px_rgba(0,0,0,0.6)]"
@@ -330,8 +351,13 @@ export default function LandingScreen() {
               variant={(playerProfile?.team?.length ?? 0) === 3 ? "magenta" : "locked"}
               size="xl"
               onClick={() => {
-                if ((playerProfile?.team?.length ?? 0) !== 3) {
-                  setDeckWarning("Choose 3 active Pokémon in your Battle Deck before playing!");
+                const teamCount = playerProfile?.team?.length ?? 0;
+                if (teamCount !== 3) {
+                  setDeckWarning(
+                    teamCount < 3
+                      ? `Select 3 active Pokémon to battle (${teamCount}/3)! Recruit more in the Shop if needed.`
+                      : "Choose exactly 3 active Pokémon in your Battle Deck before playing!"
+                  );
                   setIsDeckModalOpen(true);
                   return;
                 }

@@ -1,6 +1,11 @@
 import { NextRequest } from "next/server";
 import { apiHandler, parseBody, requireAuth } from "@/lib/api";
-import { getUserDeck, getUserTeam, updateActiveDeck } from "@/lib/services";
+import {
+  getUserDeck,
+  getUserTeam,
+  updateActiveDeck,
+  releasePokemonFromDeck,
+} from "@/lib/services";
 
 export const GET = apiHandler(async () => {
   const { supabase, user } = await requireAuth();
@@ -34,6 +39,31 @@ export const POST = apiHandler(async (request: Request) => {
   return {
     success: true,
     message: "Battle deck updated successfully",
+    activeTeam: updatedActiveTeam,
+  };
+});
+
+export const DELETE = apiHandler(async (request: Request) => {
+  const { supabase, user } = await requireAuth();
+  const url = new URL(request.url);
+  const id = url.searchParams.get("id");
+
+  if (!id) {
+    throw new Error("Missing Pokémon ID to release");
+  }
+
+  const result = await releasePokemonFromDeck(supabase, user.id, id);
+  if (!result.success) {
+    throw new Error(result.error || "Failed to release Pokémon");
+  }
+
+  const updatedDeck = await getUserDeck(supabase, user.id);
+  const updatedActiveTeam = await getUserTeam(supabase, user.id);
+
+  return {
+    success: true,
+    message: "Pokémon released successfully",
+    deck: updatedDeck,
     activeTeam: updatedActiveTeam,
   };
 });
