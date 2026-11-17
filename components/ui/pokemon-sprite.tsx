@@ -10,7 +10,8 @@ import {
 } from "@/lib/pokemon/sprites";
 
 export interface PokemonSpriteProps {
-  pokemonId: number | string;
+  pokemonId?: number | string;
+  src?: string;
   name: string;
   view?: "front" | "back";
   size?: number;
@@ -20,6 +21,7 @@ export interface PokemonSpriteProps {
 
 export default function PokemonSprite({
   pokemonId,
+  src,
   name,
   view = "front",
   size = 112,
@@ -27,12 +29,14 @@ export default function PokemonSprite({
   priority = false,
 }: PokemonSpriteProps) {
   const isBack = view === "back";
-  const primaryUrl = isBack
-    ? getPokemonBackSpriteUrl(pokemonId)
-    : getPokemonSpriteUrl(pokemonId);
+  const primaryUrl = src
+    ? src
+    : isBack
+    ? getPokemonBackSpriteUrl(pokemonId || 1)
+    : getPokemonSpriteUrl(pokemonId || 1);
   const fallbackUrl = isBack
-    ? getPokemonFallbackBackSpriteUrl(pokemonId)
-    : getPokemonFallbackSpriteUrl(pokemonId);
+    ? getPokemonFallbackBackSpriteUrl(pokemonId || 1)
+    : getPokemonFallbackSpriteUrl(pokemonId || 1);
 
   const [currentSrc, setCurrentSrc] = useState(primaryUrl);
   const [prevPrimaryUrl, setPrevPrimaryUrl] = useState(primaryUrl);

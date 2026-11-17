@@ -2,8 +2,8 @@ import { apiHandler, requireAuth } from "@/lib/api";
 import { getUserProfile } from "@/lib/services";
 
 export const GET = apiHandler(async () => {
-  const { supabase, user } = await requireAuth();
-  const player = await getUserProfile(supabase, user.id);
+  const { user, adminSupabase } = await requireAuth();
+  const player = await getUserProfile(adminSupabase, user.id);
 
   if (!player || !player.onboarding) {
     return {

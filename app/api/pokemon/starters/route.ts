@@ -1,9 +1,9 @@
 import { apiHandler } from "@/lib/api";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getStarterPokemons } from "@/lib/services";
 
 export const GET = apiHandler(async () => {
-  const supabase = await createClient();
+  const supabase = createAdminClient();
   const starters = await getStarterPokemons(supabase);
 
   return {

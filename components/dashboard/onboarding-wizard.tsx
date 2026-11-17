@@ -39,7 +39,7 @@ export default function OnboardingWizard({
   const [starters, setStarters] = useState<StarterPokemonRecord[]>([]);
   const [loadingStarters, setLoadingStarters] = useState(false);
   const [startersError, setStartersError] = useState<string | null>(null);
-  const [selectedPokemonId, setSelectedPokemonId] = useState<number | null>(null);
+  const [selectedPokemonId, setSelectedPokemonId] = useState<string | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -313,7 +313,7 @@ export default function OnboardingWizard({
                         {/* Pokemon Sprite / Image */}
                         <div className="relative h-24 w-24 sm:h-28 sm:w-28 flex items-center justify-center">
                           <PokemonSprite
-                            pokemonId={poke.id}
+                            src={poke.sprite_url}
                             name={poke.name}
                             size={112}
                             className="h-full w-full drop-shadow-[0_6px_6px_rgba(0,0,0,0.6)] group-hover:scale-110 transition-transform duration-150"

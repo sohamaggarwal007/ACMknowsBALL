@@ -26,7 +26,7 @@ const onboardingSchema = z.object({
 
 export const POST = apiHandler(async (request) => {
   // 1. Authenticate user
-  const { supabase, user } = await requireAuth();
+  const { user, adminSupabase } = await requireAuth();
 
   // 2. Validate request body
   const { game_tag, starter_pokemon_id } = await parseBody(
@@ -34,15 +34,15 @@ export const POST = apiHandler(async (request) => {
     onboardingSchema
   );
 
-  // 3. Upsert user in public.users via user service
-  const updatedUser = await onboardUser(supabase, {
+  // 3. Upsert user in public.users via admin client (bypasses RLS)
+  const updatedUser = await onboardUser(adminSupabase, {
     userId: user.id,
     gameTag: game_tag,
   });
 
   // 4. Assign starter Pokemon and its initial moves via pokemon service
   const { data: assignedPokemon, error: pokemonError } =
-    await assignPokemonToUser(supabase, {
+    await assignPokemonToUser(adminSupabase, {
       userId: user.id,
       pokemonId: starter_pokemon_id,
       isActive: true,

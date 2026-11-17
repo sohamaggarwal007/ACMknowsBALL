@@ -1,7 +1,14 @@
 -- Migration: Create RPC to atomically assign starter pokemon and initial moves
 
+-- 1. Drop the old conflicting overloaded versions (bigint)
+drop function if exists public.assign_starter_pokemon(bigint, text, uuid);
+drop function if exists public.assign_starter_pokemon(bigint, text);
+drop function if exists public.assign_starter_pokemon(bigint);
+drop function if exists public.assign_starter_pokemon(uuid, text, uuid);
+
+-- 2. Create the canonical function with UUID pokemon_id
 create or replace function assign_starter_pokemon(
-  p_pokemon_id bigint,
+  p_pokemon_id uuid,
   p_nickname text default null,
   p_user_id uuid default null
 )
@@ -16,8 +23,15 @@ declare
   v_moves json;
   v_result json;
 begin
-  -- 1. Derive user ID: preference to auth.uid(), fallback to parameter
-  v_user_id := coalesce(auth.uid(), p_user_id);
+  -- 1. Secure user identification:
+  -- Only trusted server-side callers (service_role) may specify an explicit p_user_id.
+  -- All client/browser calls MUST use the authenticated session (auth.uid()).
+  if auth.role() = 'service_role' then
+    v_user_id := coalesce(p_user_id, auth.uid());
+  else
+    v_user_id := auth.uid();
+  end if;
+
   if v_user_id is null then
     raise exception 'Unauthorized: No active user session found.';
   end if;

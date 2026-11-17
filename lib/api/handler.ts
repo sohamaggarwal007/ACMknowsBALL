@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ZodError, type ZodType } from "zod";
 import getAuthenticatedUser from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
 import {
   AppError,
   BadRequestError,
@@ -27,7 +28,8 @@ export async function requireAuth() {
   if (!user) {
     throw new UnauthorizedError();
   }
-  return { supabase, user };
+  const adminSupabase = createAdminClient();
+  return { supabase, user, adminSupabase };
 }
 
 /**
