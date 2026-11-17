@@ -464,12 +464,14 @@ const typePillColors: Record<string, string> = {
   EVOLUTION: "bg-[#a855f7] text-white",
 };
 
+const EMPTY_OWNED_IDS: number[] = [];
+
 export default function InventoryModal({
   isOpen,
   onClose,
   coins = 100,
   onCoinsChange,
-  ownedPokemonIds = [74], // Geodude is owned by default as in screenshot
+  ownedPokemonIds = EMPTY_OWNED_IDS,
   onPokemonBought,
   onPotionBought,
   onGemStoneBought,
@@ -482,7 +484,7 @@ export default function InventoryModal({
 
   // Feedback message / toast shown in the bottom bar
   const [toastMessage, setToastMessage] = useState<string>(
-    "Geodude joined your team!"
+    "Welcome to the Pokémon Market!"
   );
   const [isToastError, setIsToastError] = useState<boolean>(false);
   const toastTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -492,12 +494,13 @@ export default function InventoryModal({
     setCurrentCoins(coins);
   }, [coins]);
 
-  // Sync owned IDs when external prop changes
+  // Sync owned IDs when external prop changes (using serialized list to prevent infinite loop)
+  const ownedIdsKey = ownedPokemonIds.join(",");
   useEffect(() => {
     if (ownedPokemonIds) {
       setOwnedIds(new Set(ownedPokemonIds));
     }
-  }, [ownedPokemonIds]);
+  }, [ownedIdsKey]);
 
   const showToast = (message: string, isError = false) => {
     if (toastTimeoutRef.current) {
@@ -515,8 +518,8 @@ export default function InventoryModal({
     setActiveTab(tab);
   };
 
-  // Buy Pokémon Handler
-  const handleBuyPokemon = (pokemon: ShopPokemon) => {
+  // Buy Pokémon Handler - calls backend API
+  const handleBuyPokemon = async (pokemon: ShopPokemon) => {
     if (ownedIds.has(pokemon.id)) return;
 
     if (currentCoins < pokemon.price) {
@@ -528,17 +531,36 @@ export default function InventoryModal({
       return;
     }
 
-    const nextCoins = currentCoins - pokemon.price;
-    setCurrentCoins(nextCoins);
-    onCoinsChange?.(nextCoins);
+    try {
+      const res = await fetch("/api/pokemon/buy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          pokemon_id: pokemon.id,
+          price: pokemon.price,
+        }),
+      });
 
-    const updated = new Set(ownedIds);
-    updated.add(pokemon.id);
-    setOwnedIds(updated);
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error?.message || json.error || "Failed to purchase");
+      }
 
-    sfx.playBuySuccess();
-    showToast(`${pokemon.name} joined your team!`);
-    onPokemonBought?.(pokemon);
+      const nextCoins = json.coins ?? currentCoins - pokemon.price;
+      setCurrentCoins(nextCoins);
+      onCoinsChange?.(nextCoins);
+
+      const updated = new Set(ownedIds);
+      updated.add(pokemon.id);
+      setOwnedIds(updated);
+
+      sfx.playBuySuccess();
+      showToast(`${pokemon.name} joined your team!`);
+      onPokemonBought?.(pokemon);
+    } catch (err: any) {
+      sfx.playError();
+      showToast(err.message || "Failed to buy Pokémon", true);
+    }
   };
 
   // Buy Potion Handler

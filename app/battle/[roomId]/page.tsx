@@ -70,79 +70,44 @@ export default function BattleArenaPage() {
   const [hitSide, setHitSide] = useState<"player" | "opponent" | null>(null);
   const [activeMoveName, setActiveMoveName] = useState<string | null>(null);
 
-  // Load current user
+  // 1. Fetch current user and match state from backend
   useEffect(() => {
-    async function loadMe() {
+    let isCancelled = false;
+
+    async function init() {
       try {
-        const res = await fetch("/api/user/me");
-        if (res.ok) {
-          const json = await res.json();
-          const p = json.data?.player ?? json.player;
-          if (p?.id) setCurrentUserId(p.id);
+        const userRes = await fetch("/api/user/me");
+        if (userRes.ok) {
+          const userJson = await userRes.json();
+          const p = userJson.data?.player ?? userJson.player;
+          if (p?.id && !isCancelled) setCurrentUserId(p.id);
         }
-      } catch (err) {
-        console.error("Failed to load user profile in battle:", err);
+
+        if (roomId) {
+          const matchRes = await fetch(`/api/match?roomId=${roomId}`);
+          if (matchRes.ok) {
+            const matchJson = await matchRes.json();
+            const state = matchJson.data?.battleState ?? matchJson.battleState;
+            if (state && !isCancelled) {
+              setBattleState(state);
+              if (state.logs?.[0]) setDialogueText(state.logs[0]);
+            }
+          }
+        }
+      } catch (err: any) {
+        console.error("Failed to load battle arena session:", err);
       }
     }
-    loadMe();
-  }, []);
 
-  const isPractice =
-    roomId === "practice" || roomId === "demo" || roomId === "test";
+    init();
+    return () => {
+      isCancelled = true;
+    };
+  }, [roomId]);
 
-  // Practice state init or live socket sync
+  // 2. Connect to real-time socket room
   useEffect(() => {
-    if (!roomId) return;
-
-    if (isPractice) {
-      const pId = currentUserId || "practice-trainer";
-      setCurrentUserId(pId);
-      setBattleState({
-        roomId: "PRACTICE_MATCH",
-        coin_bet: 25,
-        betAmount: 25,
-        pot: 50,
-        status: "ACTIVE",
-        turn: pId,
-        user1: {
-          id: pId,
-          gameTag: "TRAINER",
-          socketId: "local-player",
-          poke: {
-            id: 25,
-            name: "Pikachu",
-            rem_hel: 83,
-            max_hp: 83,
-            sprite_url: "25",
-            moves: [
-              { name: "THUNDERBOLT", damage: 30, accuracy: 100, pp: 15, current_pp: 15, type: "electric" },
-              { name: "QUICK ATTACK", damage: 20, accuracy: 100, pp: 30, current_pp: 30, type: "normal" },
-              { name: "IRON TAIL", damage: 35, accuracy: 75, pp: 15, current_pp: 15, type: "steel" },
-              { name: "SLAM", damage: 25, accuracy: 75, pp: 20, current_pp: 20, type: "normal" },
-            ],
-          },
-        },
-        user2: {
-          id: "practice-cpu",
-          gameTag: "RIVAL BLUE",
-          socketId: "local-cpu",
-          poke: {
-            id: 16,
-            name: "Pidgey",
-            rem_hel: 60,
-            max_hp: 60,
-            sprite_url: "16",
-            moves: [
-              { name: "GUST", damage: 20, accuracy: 100, pp: 35, current_pp: 35, type: "flying" },
-              { name: "QUICK ATTACK", damage: 15, accuracy: 100, pp: 30, current_pp: 30, type: "normal" },
-            ],
-          },
-        },
-        logs: ["A wild Pidgey appeared!", "What will Pikachu do?"],
-      });
-      setDialogueText("What will Pikachu do?");
-      return;
-    }
+    if (!roomId || !currentUserId) return;
 
     const socket = getSocket();
     if (!socket) return;
@@ -150,7 +115,26 @@ export default function BattleArenaPage() {
     socket.emit("join_battle", { roomId, userId: currentUserId });
 
     function onBattleState(state: BattleState) {
-      setBattleState(state);
+      setBattleState((prev) => {
+        // Trigger visual hit shake animation if HP changed
+        if (prev && state) {
+          const isU1 = (state.user1?.id || state.user1?.userId) === currentUserId;
+          const prevOppHp = (isU1 ? prev.user2?.hp : prev.user1?.hp) ?? 100;
+          const currOppHp = (isU1 ? state.user2?.hp : state.user1?.hp) ?? 100;
+          const prevMyHp = (isU1 ? prev.user1?.hp : prev.user2?.hp) ?? 100;
+          const currMyHp = (isU1 ? state.user1?.hp : state.user2?.hp) ?? 100;
+
+          if (currOppHp < prevOppHp) {
+            setHitSide("opponent");
+            setTimeout(() => setHitSide(null), 600);
+          } else if (currMyHp < prevMyHp) {
+            setHitSide("player");
+            setTimeout(() => setHitSide(null), 600);
+          }
+        }
+        return state;
+      });
+
       if (state.logs && state.logs.length > 0) {
         setDialogueText(state.logs[0]);
       }
@@ -167,9 +151,9 @@ export default function BattleArenaPage() {
       socket.off("battle_state", onBattleState);
       socket.off("battle_error", onBattleError);
     };
-  }, [roomId, currentUserId, isPractice]);
+  }, [roomId, currentUserId]);
 
-  // Turn-by-turn attack action
+  // Turn-by-turn attack action sent to backend
   const handleAttack = (move: BattleMove) => {
     if (!battleState || battleState.status !== "ACTIVE") return;
     if (battleState.turn !== currentUserId) return;
@@ -182,104 +166,21 @@ export default function BattleArenaPage() {
     setAttackingSide("player");
 
     setTimeout(() => {
-      setHitSide("opponent");
-    }, 250);
-
-    setTimeout(() => {
       setAttackingSide(null);
-      setHitSide(null);
       setActiveMoveName(null);
     }, 700);
 
-    // Practice mode AI simulation
-    if (isPractice) {
-      const myPoke = battleState.user1.poke;
-      const oppPoke = battleState.user2.poke;
-      const newOppHp = Math.max(0, oppPoke.rem_hel - damage);
-      const isFinished = newOppHp === 0;
-
-      const playerAttackLog = `${myPoke.name} used ${moveName}! Dealt ${damage} damage!`;
-      const winLog = `Enemy ${oppPoke.name} fainted! You won the battle and claimed ${battleState.pot} coins!`;
-
-      if (isFinished) {
-        setBattleState((prev) =>
-          prev
-            ? {
-              ...prev,
-              user2: { ...prev.user2, poke: { ...prev.user2.poke, rem_hel: 0 } },
-              status: "FINISHED",
-              winner: currentUserId,
-              loser: "practice-cpu",
-              logs: [winLog, playerAttackLog, ...prev.logs],
-            }
-            : null
-        );
-        setDialogueText(winLog);
-        return;
-      }
-
-      // Player turn finished, update opponent HP and pass turn to CPU
-      setBattleState((prev) =>
-        prev
-          ? {
-            ...prev,
-            user2: { ...prev.user2, poke: { ...prev.user2.poke, rem_hel: newOppHp } },
-            turn: "practice-cpu",
-            logs: [playerAttackLog, ...prev.logs],
-          }
-          : null
-      );
-      setDialogueText(playerAttackLog);
-
-      // Opponent AI attacks back after short delay (turn-by-turn)
-      setTimeout(() => {
-        setBattleState((prev) => {
-          if (!prev || prev.status === "FINISHED") return prev;
-
-          // Trigger Opponent Attack Animation
-          setActiveMoveName("GUST");
-          setAttackingSide("opponent");
-          setTimeout(() => setHitSide("player"), 250);
-          setTimeout(() => {
-            setAttackingSide(null);
-            setHitSide(null);
-            setActiveMoveName(null);
-          }, 700);
-
-          const oppDmg = Math.floor(Math.random() * 10) + 15;
-          const newPlayerHp = Math.max(0, prev.user1.poke.rem_hel - oppDmg);
-          const playerLost = newPlayerHp === 0;
-          const oppAttackLog = `Enemy ${oppPoke.name} used GUST! Dealt ${oppDmg} damage!`;
-          const loseLog = `Your ${myPoke.name} fainted! You lost ${prev.coin_bet || 25} coins!`;
-
-          setDialogueText(playerLost ? loseLog : `What will ${myPoke.name} do?`);
-
-          return {
-            ...prev,
-            user1: { ...prev.user1, poke: { ...prev.user1.poke, rem_hel: newPlayerHp } },
-            turn: currentUserId,
-            status: playerLost ? "FINISHED" : "ACTIVE",
-            winner: playerLost ? "practice-cpu" : undefined,
-            loser: playerLost ? currentUserId : undefined,
-            logs: playerLost
-              ? [loseLog, oppAttackLog, ...prev.logs]
-              : [oppAttackLog, ...prev.logs],
-          };
-        });
-      }, 1000);
-
-      return;
-    }
-
-    // Live Socket Battle Action
+    // Live Socket Battle Action to backend
     const socket = getSocket();
-    socket.emit("battle_action", {
-      roomId,
-      userId: currentUserId,
-      actionType: "ATTACK",
-      moveName,
-      damage,
-    });
+    if (socket) {
+      socket.emit("battle_action", {
+        roomId,
+        userId: currentUserId,
+        actionType: "ATTACK",
+        moveName,
+        damage,
+      });
+    }
   };
 
   const handleForfeit = () => {
@@ -294,15 +195,10 @@ export default function BattleArenaPage() {
         <div className="max-w-md w-full rounded-2xl border-4 border-[#3e1d08] bg-[#6d3b14] p-6 text-center space-y-4 shadow-[0_8px_0_#2b1203]">
           <h1 className="text-xl font-black text-[#ef4444] uppercase">Arena Error</h1>
           <p className="text-sm text-[#fef3c7]/80">{error}</p>
-          <div className="flex flex-col sm:flex-row gap-2 justify-center pt-2">
-            <Link href="/battle/practice">
-              <button className="w-full sm:w-auto px-5 py-2.5 bg-[#22c55e] hover:bg-[#16a34a] text-white font-black rounded-xl border-2 border-[#14532d] shadow-[0_4px_0_#052e16] uppercase cursor-pointer">
-                Play Practice Battle
-              </button>
-            </Link>
+          <div className="flex justify-center pt-2">
             <Link href="/dashboard">
-              <button className="w-full sm:w-auto px-5 py-2.5 bg-[#f59e0b] hover:bg-[#d97706] text-[#3e1d08] font-black rounded-xl border-2 border-[#3e1d08] shadow-[0_4px_0_#2b1203] uppercase cursor-pointer">
-                Dashboard
+              <button className="px-5 py-2.5 bg-[#f59e0b] hover:bg-[#d97706] text-[#3e1d08] font-black rounded-xl border-2 border-[#3e1d08] shadow-[0_4px_0_#2b1203] uppercase cursor-pointer">
+                Return to Dashboard
               </button>
             </Link>
           </div>
@@ -354,10 +250,17 @@ export default function BattleArenaPage() {
   const oppMaxHp = oppPoke.max_hp ?? oppUser?.maxHp ?? 100;
   const oppHpPct = Math.max(0, Math.min(100, (oppHp / oppMaxHp) * 100));
 
-  // Direct Attacks List (4 moves)
+  // Direct Attacks List (4 moves) - derived dynamically from database moves
   const myMoves: BattleMove[] =
     myPoke.moves && myPoke.moves.length > 0
-      ? myPoke.moves.slice(0, 4)
+      ? myPoke.moves.slice(0, 4).map((m: any) => ({
+        name: (m.attacks?.name || m.name || "TACKLE").toUpperCase(),
+        damage: Number(m.attacks?.damage || m.damage || 25),
+        accuracy: Number(m.attacks?.accuracy || m.accuracy || 100),
+        pp: Number(m.attacks?.pp || m.pp || 30),
+        current_pp: Number(m.current_pp ?? m.attacks?.pp ?? m.pp ?? 30),
+        type: String(m.attacks?.type?.name || m.attacks?.type || m.type || "normal").toLowerCase(),
+      }))
       : [
         { name: "TACKLE", damage: 40, accuracy: 100, pp: 35, current_pp: 35, type: "normal" },
         { name: "QUICK ATTACK", damage: 40, accuracy: 100, pp: 30, current_pp: 30, type: "normal" },

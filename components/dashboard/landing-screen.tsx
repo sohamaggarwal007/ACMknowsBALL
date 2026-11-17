@@ -43,53 +43,49 @@ export default function LandingScreen() {
   };
 
   // Fetch logged-in user's profile and coins
-  useEffect(() => {
-    let isCancelled = false;
+  const checkUserStatus = React.useCallback(async () => {
+    try {
+      const res = await fetch("/api/user/me");
 
-    async function checkUserStatus() {
-      try {
-        const res = await fetch("/api/user/me");
+      if (res.status === 401) {
+        router.push("/");
+        return;
+      }
 
-        if (res.status === 401) {
-          router.push("/");
-          return;
-        }
+      if (!res.ok) {
+        throw new Error("Failed to fetch user profile");
+      }
 
-        if (!res.ok) {
-          throw new Error("Failed to fetch user profile");
-        }
+      const json = await res.json();
+      const p = json.data?.player ?? json.player;
 
-        const json = await res.json();
-
-        if (isCancelled) return;
-
-        const p = json.data?.player ?? json.player;
-
-        if (!p || p === "onboarding" || !p.onboarding) {
-          setNeedsOnboarding(true);
-        } else {
+      if (!p || p === "onboarding" || !p.onboarding || !p.team || p.team.length === 0) {
+        if (p && typeof p === "object") {
           setPlayerProfile({
             ...p,
-            coins: Number(p.coins ?? 0),
+            coins: Number(p.coins ?? 100),
             score: Number(p.score ?? 0),
           });
-          setNeedsOnboarding(false);
         }
-      } catch (err) {
-        console.error("Failed to load user profile:", err);
-      } finally {
-        if (!isCancelled) {
-          setIsLoading(false);
-        }
+        setNeedsOnboarding(true);
+      } else {
+        setPlayerProfile({
+          ...p,
+          coins: Number(p.coins ?? 0),
+          score: Number(p.score ?? 0),
+        });
+        setNeedsOnboarding(false);
       }
+    } catch (err) {
+      console.error("Failed to load user profile:", err);
+    } finally {
+      setIsLoading(false);
     }
-
-    checkUserStatus();
-
-    return () => {
-      isCancelled = true;
-    };
   }, [router]);
+
+  useEffect(() => {
+    checkUserStatus();
+  }, [checkUserStatus]);
 
   // Fetch leaderboard from Supabase
   useEffect(() => {
@@ -135,16 +131,9 @@ export default function LandingScreen() {
   }, []);
 
   // Called after successful onboarding
-  const handleOnboardingSuccess = (newPlayer: {
-    game_tag: string;
-    coins?: number;
-  }) => {
-    setPlayerProfile({
-      game_tag: newPlayer.game_tag,
-      coins: Number(newPlayer.coins ?? 100),
-      onboarding: true,
-    });
-
+  const handleOnboardingSuccess = async () => {
+    setIsLoading(true);
+    await checkUserStatus();
     setNeedsOnboarding(false);
   };
 
@@ -176,6 +165,7 @@ export default function LandingScreen() {
           isOpen={true}
           onSuccess={handleOnboardingSuccess}
           onSignOut={logout}
+          initialGameTag={playerProfile?.game_tag}
         />
       )}
 
@@ -376,11 +366,19 @@ export default function LandingScreen() {
           isOpen={isShopOpen}
           onClose={() => setIsShopOpen(false)}
           coins={displayCoins}
+          ownedPokemonIds={
+            playerProfile?.team
+              ?.map((p) => Number(p.pokemon?.id || p.pokemon_id))
+              .filter(Boolean) || []
+          }
           onCoinsChange={(newCoins) =>
             setPlayerProfile((prev) =>
               prev ? { ...prev, coins: newCoins } : null
             )
           }
+          onPokemonBought={() => {
+            checkUserStatus();
+          }}
         />
       </div>
     </main>

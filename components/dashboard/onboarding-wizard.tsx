@@ -9,6 +9,7 @@ interface OnboardingWizardProps {
   isOpen: boolean;
   onSuccess: (player: { game_tag: string; coins?: number }) => void;
   onSignOut: () => void;
+  initialGameTag?: string;
 }
 
 const typeColorMap: Record<string, string> = {
@@ -31,9 +32,10 @@ export default function OnboardingWizard({
   isOpen,
   onSuccess,
   onSignOut,
+  initialGameTag,
 }: OnboardingWizardProps) {
-  const [step, setStep] = useState<1 | 2>(1);
-  const [gameTag, setGameTag] = useState("");
+  const [step, setStep] = useState<1 | 2>(initialGameTag ? 2 : 1);
+  const [gameTag, setGameTag] = useState(initialGameTag || "");
   const [tagError, setTagError] = useState<string | null>(null);
 
   const [starters, setStarters] = useState<StarterPokemonRecord[]>([]);
