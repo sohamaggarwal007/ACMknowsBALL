@@ -12,7 +12,7 @@ export const GET = apiHandler(async () => {
   }
 
   // Fetch player's Pokémon team from database (no hardcoding)
-  const team = await getUserTeam(supabase, user.id);
+  const team = await getUserTeam(adminSupabase, user.id);
 
   return {
     player: {
