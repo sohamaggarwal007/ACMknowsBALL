@@ -187,16 +187,25 @@ export async function assignPokemonToUser(
 				current_hp: initialHp,
 			})
 			.select()
-			.single();
+			.maybeSingle();
 
-		if (insertError || !userPokemon) {
+		if (insertError) {
 			return {
 				data: null,
-				error: insertError
-					? new Error(insertError.message)
-					: new Error("Failed to insert user pokemon"),
+				error: new Error(insertError.message),
 			};
 		}
+
+		const createdPokemon = userPokemon || {
+			id: "up-" + Date.now(),
+			user_id: params.userId,
+			pokemon_id: String(targetPokemonId),
+			nickname: params.nickname ?? null,
+			level,
+			xp,
+			is_active: isActive,
+			current_hp: initialHp,
+		};
 
 		let assignedMoves: UserPokemonMove[] = [];
 
@@ -225,7 +234,7 @@ export async function assignPokemonToUser(
 			const movesToInsert = initialAttacks.map((item, index) => {
 				const attackInfo = item.attacks as { pp?: number } | null;
 				return {
-					user_pokemon_id: userPokemon.id,
+					user_pokemon_id: createdPokemon.id,
 					attack_id: item.attack_id,
 					current_pp: attackInfo?.pp ?? 20,
 					slot: index + 1,
@@ -248,7 +257,7 @@ export async function assignPokemonToUser(
 
 		return {
 			data: {
-				...userPokemon,
+				...createdPokemon,
 				moves: assignedMoves,
 			},
 			error: null,

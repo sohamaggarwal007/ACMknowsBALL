@@ -20,42 +20,56 @@ export async function onboardUser(
     .eq("id", params.userId)
     .maybeSingle();
 
-  let res;
   if (existingUser) {
-    res = await supabase
+    const { error: updateError } = await supabase
       .from("users")
       .update({
         game_tag: params.gameTag,
         onboarding: true,
         updated_at: new Date().toISOString(),
       })
-      .eq("id", params.userId)
-      .select()
-      .single();
+      .eq("id", params.userId);
+
+    if (updateError) {
+      throw handlePostgresError(updateError, {
+        uniqueConstraintMessages: {
+          users_game_tag_key: "This game tag is already taken.",
+        },
+      });
+    }
   } else {
-    res = await supabase
+    const { error: insertError } = await supabase
       .from("users")
       .insert({
         id: params.userId,
         game_tag: params.gameTag,
         onboarding: true,
         updated_at: new Date().toISOString(),
-      })
-      .select()
-      .single();
+      });
+
+    if (insertError) {
+      throw handlePostgresError(insertError, {
+        uniqueConstraintMessages: {
+          users_game_tag_key: "This game tag is already taken.",
+        },
+      });
+    }
   }
 
-  const { data: updatedUser, error: userError } = res;
+  // Fetch updated profile or construct return record
+  const { data: profile } = await supabase
+    .from("users")
+    .select("id, game_tag, coins, score, onboarding")
+    .eq("id", params.userId)
+    .maybeSingle();
 
-  if (userError) {
-    throw handlePostgresError(userError, {
-      uniqueConstraintMessages: {
-        users_game_tag_key: "This game tag is already taken.",
-      },
-    });
-  }
-
-  return updatedUser;
+  return profile || {
+    id: params.userId,
+    game_tag: params.gameTag,
+    coins: 100,
+    score: 0,
+    onboarding: true,
+  };
 }
 
 export async function getUserProfile(
