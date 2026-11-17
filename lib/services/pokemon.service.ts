@@ -170,7 +170,7 @@ export async function assignPokemonToUser(
 		const { data: basePokemon } = await supabase
 			.from("pokemon")
 			.select("hp")
-			.eq("id", params.pokemonId)
+			.eq("id", targetPokemonId)
 			.maybeSingle();
 
 		const initialHp = basePokemon?.hp ?? 100;
@@ -179,7 +179,7 @@ export async function assignPokemonToUser(
 			.from("user_pokemon")
 			.insert({
 				user_id: params.userId,
-				pokemon_id: params.pokemonId,
+				pokemon_id: targetPokemonId,
 				nickname: params.nickname ?? null,
 				level,
 				xp,

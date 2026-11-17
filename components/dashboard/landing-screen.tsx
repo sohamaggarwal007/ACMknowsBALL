@@ -53,7 +53,11 @@ export default function LandingScreen() {
       }
 
       if (!res.ok) {
-        throw new Error("Failed to fetch user profile");
+        const errJson = await res.json().catch(() => null);
+        console.warn("User profile fetch not ok:", res.status, errJson);
+        // Fallback to onboarding so user can pick starter instead of getting stuck
+        setNeedsOnboarding(true);
+        return;
       }
 
       const json = await res.json();
