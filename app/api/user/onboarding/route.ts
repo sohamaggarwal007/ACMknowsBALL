@@ -26,7 +26,7 @@ const onboardingSchema = z.object({
 
 export const POST = apiHandler(async (request) => {
   // 1. Authenticate user
-  const { user, adminSupabase } = await requireAuth();
+  const { user, adminSupabase, supabase } = await requireAuth();
 
   // 2. Validate request body
   const { game_tag, starter_pokemon_id } = await parseBody(
@@ -34,17 +34,36 @@ export const POST = apiHandler(async (request) => {
     onboardingSchema
   );
 
-  // 3. Upsert user in public.users via admin client (bypasses RLS)
-  const updatedUser = await onboardUser(adminSupabase, {
+  // 3. Try atomic tamper-proof PostgreSQL RPC first
+  if (supabase) {
+    const { data: rpcData, error: rpcError } = await supabase.rpc(
+      "complete_user_onboarding",
+      {
+        p_game_tag: game_tag,
+        p_starter_pokemon_id: starter_pokemon_id,
+      }
+    );
+
+    if (!rpcError && rpcData) {
+      return {
+        message: "Onboarding completed successfully",
+        user: rpcData.user,
+        pokemon: rpcData.pokemon,
+      };
+    }
+  }
+
+  // 4. Fallback via admin client (bypasses RLS)
+  const clientToUse = adminSupabase || supabase;
+  const updatedUser = await onboardUser(clientToUse, {
     userId: user.id,
     gameTag: game_tag,
   });
 
-  // 4. Assign starter Pokemon and its initial moves via pokemon service
   const { data: assignedPokemon, error: pokemonError } =
-    await assignPokemonToUser(adminSupabase, {
+    await assignPokemonToUser(clientToUse, {
       userId: user.id,
-      pokemonId: starter_pokemon_id,
+      pokemonId: String(starter_pokemon_id),
       isActive: true,
       level: 1,
     });

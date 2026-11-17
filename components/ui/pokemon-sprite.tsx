@@ -17,6 +17,7 @@ export interface PokemonSpriteProps {
   size?: number;
   className?: string;
   priority?: boolean;
+  animated?: boolean;
 }
 
 export default function PokemonSprite({
@@ -27,31 +28,52 @@ export default function PokemonSprite({
   size = 112,
   className = "",
   priority = false,
+  animated = false,
 }: PokemonSpriteProps) {
-  const isBack = view === "back";
-  const primaryUrl = src
-    ? src
-    : isBack
-    ? getPokemonBackSpriteUrl(pokemonId || 1)
-    : getPokemonSpriteUrl(pokemonId || 1);
-  const fallbackUrl = isBack
-    ? getPokemonFallbackBackSpriteUrl(pokemonId || 1)
-    : getPokemonFallbackSpriteUrl(pokemonId || 1);
+  const targetSource = src || pokemonId || 1;
+  let resolvedId: string | number = targetSource;
+  const isHttpUrl =
+    typeof targetSource === "string" &&
+    (targetSource.startsWith("http://") || targetSource.startsWith("https://"));
 
-  const [currentSrc, setCurrentSrc] = useState(primaryUrl);
-  const [prevPrimaryUrl, setPrevPrimaryUrl] = useState(primaryUrl);
+  if (typeof targetSource === "string") {
+    const match = targetSource.match(/(\d+)(?:\.png|\.webp|\.gif)?$/);
+    if (match) {
+      resolvedId = match[1];
+    }
+  }
+
+  const isBack = view === "back";
+  const animatedUrl = isBack
+    ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/showdown/back/${resolvedId}.gif`
+    : `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/showdown/${resolvedId}.gif`;
+
+  const standardUrl = isBack
+    ? getPokemonBackSpriteUrl(resolvedId)
+    : isHttpUrl
+    ? (targetSource as string)
+    : getPokemonSpriteUrl(resolvedId);
+
+  const fallbackUrl = isBack
+    ? getPokemonFallbackBackSpriteUrl(resolvedId)
+    : getPokemonFallbackSpriteUrl(resolvedId);
+
+  const initialUrl = animated ? animatedUrl : standardUrl;
+  const [currentSrc, setCurrentSrc] = useState(initialUrl);
+  const [prevUrl, setPrevUrl] = useState(initialUrl);
   const [hasError, setHasError] = useState(false);
 
-  // Sync state if props change (React 18/19 safe adjustment pattern)
-  if (primaryUrl !== prevPrimaryUrl) {
-    setPrevPrimaryUrl(primaryUrl);
-    setCurrentSrc(primaryUrl);
+  // Sync state if props change
+  if (initialUrl !== prevUrl) {
+    setPrevUrl(initialUrl);
+    setCurrentSrc(initialUrl);
     setHasError(false);
   }
 
   const handleError = () => {
-    if (currentSrc !== fallbackUrl) {
-      // Try standard PokeAPI fallback before showing placeholder
+    if (currentSrc === animatedUrl) {
+      setCurrentSrc(standardUrl);
+    } else if (currentSrc !== fallbackUrl) {
       setCurrentSrc(fallbackUrl);
     } else {
       setHasError(true);
@@ -80,6 +102,7 @@ export default function PokemonSprite({
       width={size}
       height={size}
       priority={priority}
+      unoptimized={animated}
       onError={handleError}
       className={`object-contain [image-rendering:pixelated] select-none ${className}`}
     />

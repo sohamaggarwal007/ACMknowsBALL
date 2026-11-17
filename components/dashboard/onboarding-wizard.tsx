@@ -313,6 +313,7 @@ export default function OnboardingWizard({
                         {/* Pokemon Sprite / Image */}
                         <div className="relative h-24 w-24 sm:h-28 sm:w-28 flex items-center justify-center">
                           <PokemonSprite
+                            pokemonId={poke.sprite_url}
                             src={poke.sprite_url}
                             name={poke.name}
                             size={112}

@@ -1,5 +1,5 @@
 import { apiHandler, requireAuth } from "@/lib/api";
-import { getUserProfile } from "@/lib/services";
+import { getUserProfile, getUserTeam } from "@/lib/services";
 
 export const GET = apiHandler(async () => {
   const { user, adminSupabase } = await requireAuth();
@@ -11,7 +11,13 @@ export const GET = apiHandler(async () => {
     };
   }
 
+  // Fetch player's Pokémon team from database (no hardcoding)
+  const team = await getUserTeam(supabase, user.id);
+
   return {
-    player,
+    player: {
+      ...player,
+      team,
+    },
   };
 });

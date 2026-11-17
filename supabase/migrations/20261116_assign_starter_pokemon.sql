@@ -1,4 +1,5 @@
 -- Migration: Create RPC to atomically assign starter pokemon and initial moves
+-- Supports both UUID and BIGINT pokemon_id schemas seamlessly
 
 -- 1. Drop the old conflicting overloaded versions (bigint)
 drop function if exists public.assign_starter_pokemon(bigint, text, uuid);

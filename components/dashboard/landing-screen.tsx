@@ -1,11 +1,18 @@
+
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useLogout } from "@/lib/hooks/use-logout";
+import { createClient } from "@/lib/supabase/client";
 import PixelButton from "@/components/ui/pixel-button";
-import Leaderboard from "./leaderboard";
+import PokemonSprite from "@/components/ui/pokemon-sprite";
+import Leaderboard, { type LeaderEntry } from "./leaderboard";
 import OnboardingWizard from "./onboarding-wizard";
+import BetModal from "./bet-modal";
+import BattleDeckModal from "./battle-deck-modal";
+import type { UserPokemonRecord } from "@/lib/services/pokemon.service";
 
 interface PlayerProfile {
   id?: string;
@@ -13,6 +20,7 @@ interface PlayerProfile {
   coins?: number;
   score?: number;
   onboarding?: boolean;
+  team?: UserPokemonRecord[];
 }
 
 export default function LandingScreen() {
@@ -20,10 +28,19 @@ export default function LandingScreen() {
   const { logout } = useLogout();
 
   const [playerProfile, setPlayerProfile] = useState<PlayerProfile | null>(null);
+  const [leaders, setLeaders] = useState<LeaderEntry[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
+  const [isBetModalOpen, setIsBetModalOpen] = useState(false);
+  const [isDeckModalOpen, setIsDeckModalOpen] = useState(false);
+  const [deckWarning, setDeckWarning] = useState<string | null>(null);
 
-  // Check /api/user/me on mount
+  const handleDeckUpdated = (newTeam: UserPokemonRecord[]) => {
+    setPlayerProfile((prev) => (prev ? { ...prev, team: newTeam } : null));
+    setDeckWarning(null);
+  };
+
+  // Fetch logged-in user's profile and coins
   useEffect(() => {
     let isCancelled = false;
 
@@ -36,18 +53,24 @@ export default function LandingScreen() {
           return;
         }
 
+        if (!res.ok) {
+          throw new Error("Failed to fetch user profile");
+        }
+
         const json = await res.json();
+
         if (isCancelled) return;
 
-        // json format from apiHandler: { success: true, data: { player: ... } }
         const p = json.data?.player ?? json.player;
 
         if (!p || p === "onboarding" || !p.onboarding) {
-          // Player requires onboarding (choose game_tag & starter pokemon)
           setNeedsOnboarding(true);
         } else {
-          // Player already onboarded -> directly display dashboard
-          setPlayerProfile(p);
+          setPlayerProfile({
+            ...p,
+            coins: Number(p.coins ?? 0),
+            score: Number(p.score ?? 0),
+          });
           setNeedsOnboarding(false);
         }
       } catch (err) {
@@ -66,24 +89,70 @@ export default function LandingScreen() {
     };
   }, [router]);
 
+  // Fetch leaderboard from Supabase
+  useEffect(() => {
+    let isCancelled = false;
+
+    async function fetchLeaderboard() {
+      const supabase = createClient();
+
+      const { data, error } = await supabase
+        .from("users")
+        .select("game_tag, score")
+        .order("score", { ascending: false })
+        .limit(6);
+
+      if (isCancelled) return;
+
+      if (error) {
+        console.error("Leaderboard error:", {
+          message: error.message,
+          code: error.code,
+          details: error.details,
+          hint: error.hint,
+        });
+        return;
+      }
+
+      const formattedLeaders: LeaderEntry[] = (data ?? []).map(
+        (user, index) => ({
+          rank: index + 1,
+          game_tag: user.game_tag ?? "---",
+          score: Number(user.score ?? 0),
+        })
+      );
+
+      setLeaders(formattedLeaders);
+    }
+
+    fetchLeaderboard();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, []);
+
+  // Called after successful onboarding
   const handleOnboardingSuccess = (newPlayer: {
     game_tag: string;
     coins?: number;
   }) => {
     setPlayerProfile({
       game_tag: newPlayer.game_tag,
-      coins: newPlayer.coins ?? 100,
+      coins: Number(newPlayer.coins ?? 100),
       onboarding: true,
     });
+
     setNeedsOnboarding(false);
   };
 
   const displayName = playerProfile?.game_tag || "TRAINER";
-  const displayCoins = playerProfile?.coins ?? 100;
+  const displayCoins = playerProfile?.coins;
 
   return (
     <main className="relative min-h-screen w-full overflow-hidden select-none bg-[url('/landing_page_background.png')] bg-cover bg-center bg-no-repeat [image-rendering:pixelated]">
-      {/* Loading state while checking /api/user/me */}
+
+      {/* Loading Screen */}
       {isLoading && (
         <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/60 backdrop-blur-sm gap-4">
           <div
@@ -99,7 +168,7 @@ export default function LandingScreen() {
         </div>
       )}
 
-      {/* Onboarding Wizard (shown if /me returned 'onboarding') */}
+      {/* Onboarding */}
       {!isLoading && needsOnboarding && (
         <OnboardingWizard
           isOpen={true}
@@ -108,15 +177,23 @@ export default function LandingScreen() {
         />
       )}
 
-      {/* Main Game Dashboard Screen (Directly visible if onboarded) */}
+      {/* Main Dashboard */}
       <div
-        className={`transition-all duration-300 ${needsOnboarding || isLoading ? "blur-sm pointer-events-none" : ""
+        className={`transition-all duration-300 ${needsOnboarding || isLoading
+            ? "blur-sm pointer-events-none"
+            : ""
           }`}
       >
         <header className="fixed top-3 left-4 right-4 z-30 flex items-start justify-between pointer-events-none">
+
+          {/* Trainer Info Box (Top Left) */}
           <div className="pointer-events-auto rounded-2xl border-2 border-[#3e1d08] bg-[#6d3b14]/90 px-4 py-2 text-left shadow-[0_4px_0_#2b1203]">
+
             <div className="flex items-center justify-between gap-3">
-              <span className="text-xs font-bold text-[#fef3c7] block">LV. 1</span>
+              <span className="text-xs font-bold text-[#fef3c7] block">
+                LV. 1
+              </span>
+
               <button
                 type="button"
                 onClick={() => logout()}
@@ -126,40 +203,112 @@ export default function LandingScreen() {
                 [Exit]
               </button>
             </div>
+
             <span className="text-base font-black text-[#ffe272] block">
               {displayName}
             </span>
+
             <span className="text-xs font-bold text-[#fef3c7] block mt-1">
               COINS:{" "}
               <span className="text-[#ffe272]">
-                ${displayCoins.toLocaleString()}
+                {displayCoins === undefined
+                  ? "---"
+                  : displayCoins.toLocaleString()}
               </span>
             </span>
           </div>
+
+          {/* Battle Deck Button (Top Middle) */}
+          <div className="pointer-events-auto flex flex-col items-center">
+            <PixelButton
+              variant="green"
+              size="md"
+              type="button"
+              onClick={() => setIsDeckModalOpen(true)}
+              className="shadow-[0_4px_0_#14532d]"
+            >
+              BATTLE DECK ({(playerProfile?.team?.length ?? 0)}/3)
+            </PixelButton>
+            {(playerProfile?.team?.length ?? 0) < 3 && (
+              <span className="text-[10px] font-bold text-[#ffe272] bg-black/70 px-2 py-0.5 rounded-md mt-1 animate-pulse border border-[#b45309]">
+                Choose 3 to Battle!
+              </span>
+            )}
+          </div>
+
+          {/* Spacer for Leaderboard alignment */}
+          <div className="w-24 sm:w-44 invisible pointer-events-none" />
         </header>
 
-        <Leaderboard />
+        {/* Leaderboard */}
+        <Leaderboard leaders={leaders} />
 
+        {/* Three Floating Platforms with Player's Real Team Pokémon */}
         <section className="absolute bottom-48 sm:bottom-52 left-0 right-0 flex items-end justify-center gap-6 sm:gap-12 md:gap-20 pointer-events-none">
+          {/* Platform 1 (Left: team slot 2) */}
           <div className="flex flex-col items-center">
             <div className="animate-float flex flex-col items-center">
-              <div className="h-24 w-28 sm:h-32 sm:w-36 rounded-2xl border-2 border-dashed border-[#fef3c7]/40 bg-black/10" />
+              {playerProfile?.team?.[1]?.pokemon ? (
+                <div className="h-24 w-28 sm:h-32 sm:w-36 flex flex-col items-center justify-end pb-1">
+                  <PokemonSprite
+                    pokemonId={playerProfile.team[1].pokemon.sprite_url || playerProfile.team[1].pokemon.id}
+                    name={playerProfile.team[1].pokemon.name}
+                    size={96}
+                    className="h-20 w-20 sm:h-24 sm:w-24 drop-shadow-[0_6px_6px_rgba(0,0,0,0.6)]"
+                  />
+                  <span className="text-[10px] font-black tracking-wider text-[#ffe272] uppercase drop-shadow-[1px_1px_0_#3e1d08] bg-black/40 px-2 py-0.5 rounded-md">
+                    {playerProfile.team[1].nickname || playerProfile.team[1].pokemon.name} LV.{playerProfile.team[1].level}
+                  </span>
+                </div>
+              ) : (
+                <div className="h-24 w-28 sm:h-32 sm:w-36 rounded-2xl border-2 border-dashed border-[#fef3c7]/40 bg-black/10" />
+              )}
               <div className="-mt-3 h-7 w-32 sm:w-40 rounded-[50%] border-2 border-[#15803d] bg-[#22c55e] shadow-[0_6px_0_#14532d]" />
             </div>
             <div className="animate-shadow-scale mt-2 h-3 w-28 sm:w-36 rounded-[50%] bg-black/40 blur-[1px]" />
           </div>
 
+          {/* Platform 2 (Center: Active / Lead Pokémon slot 1) */}
           <div className="flex flex-col items-center -translate-y-4">
             <div className="animate-float-delayed flex flex-col items-center">
-              <div className="h-28 w-32 sm:h-36 sm:w-44 rounded-2xl border-2 border-dashed border-[#fef3c7]/50 bg-black/15" />
+              {playerProfile?.team?.[0]?.pokemon ? (
+                <div className="h-28 w-32 sm:h-36 sm:w-44 flex flex-col items-center justify-end pb-1">
+                  <PokemonSprite
+                    pokemonId={playerProfile.team[0].pokemon.sprite_url || playerProfile.team[0].pokemon.id}
+                    name={playerProfile.team[0].pokemon.name}
+                    size={112}
+                    className="h-24 w-24 sm:h-28 sm:w-28 drop-shadow-[0_8px_8px_rgba(0,0,0,0.7)]"
+                  />
+                  <span className="text-xs font-black tracking-wider text-[#ffe272] uppercase drop-shadow-[1px_1px_0_#3e1d08] bg-black/50 px-2.5 py-0.5 rounded-md">
+                    {playerProfile.team[0].nickname || playerProfile.team[0].pokemon.name} LV.{playerProfile.team[0].level}
+                  </span>
+                </div>
+              ) : (
+                <div className="h-28 w-32 sm:h-36 sm:w-44 rounded-2xl border-2 border-dashed border-[#fef3c7]/50 bg-black/15" />
+              )}
               <div className="-mt-4 h-8 w-36 sm:w-48 rounded-[50%] border-2 border-[#be123c] bg-[#f43f5e] shadow-[0_7px_0_#881337]" />
             </div>
             <div className="animate-shadow-scale mt-3 h-3.5 w-32 sm:w-44 rounded-[50%] bg-black/45 blur-[1px]" />
           </div>
 
+          {/* Platform 3 (Right: team slot 3) */}
           <div className="flex flex-col items-center">
             <div className="animate-float flex flex-col items-center">
-              <div className="h-24 w-28 sm:h-32 sm:w-36 rounded-2xl border-2 border-dashed border-[#fef3c7]/40 bg-black/10" />
+              {playerProfile?.team?.[2]?.pokemon ? (
+                <div className="h-24 w-28 sm:h-32 sm:w-36 flex flex-col items-center justify-end pb-1">
+                  <PokemonSprite
+                    pokemonId={playerProfile.team[2].pokemon.sprite_url || playerProfile.team[2].pokemon.id}
+                    name={playerProfile.team[2].pokemon.name}
+                    size={96}
+                    className="h-20 w-20 sm:h-24 sm:w-24 drop-shadow-[0_6px_6px_rgba(0,0,0,0.6)]"
+                  />
+                  <span className="text-[10px] font-black tracking-wider text-[#ffe272] uppercase drop-shadow-[1px_1px_0_#3e1d08] bg-black/40 px-2 py-0.5 rounded-md">
+                    {playerProfile.team[2].nickname || playerProfile.team[2].pokemon.name} LV.{playerProfile.team[2].level}
+                  </span>
+                </div>
+              ) : (
+                <div className="h-24 w-28 sm:h-32 sm:w-36 rounded-2xl border-2 border-dashed border-[#fef3c7]/40 bg-black/10" />
+              )}
               <div className="-mt-3 h-7 w-32 sm:w-40 rounded-[50%] border-2 border-[#0369a1] bg-[#0ea5e9] shadow-[0_6px_0_#075985]" />
             </div>
             <div className="animate-shadow-scale mt-2 h-3 w-28 sm:w-36 rounded-[50%] bg-black/40 blur-[1px]" />
@@ -170,14 +319,53 @@ export default function LandingScreen() {
           <PixelButton variant="yellow" size="lg">
             SHOP
           </PixelButton>
-          <PixelButton variant="magenta" size="xl">
-            PLAY
-          </PixelButton>
+
+          <div className="flex flex-col items-center">
+            {deckWarning && (
+              <span className="mb-2 text-xs font-black text-[#ef4444] bg-black/80 px-3 py-1 rounded-xl border border-[#ef4444] shadow-[0_2px_4px_rgba(0,0,0,0.5)] animate-bounce">
+                {deckWarning}
+              </span>
+            )}
+            <PixelButton
+              variant={(playerProfile?.team?.length ?? 0) === 3 ? "magenta" : "locked"}
+              size="xl"
+              onClick={() => {
+                if ((playerProfile?.team?.length ?? 0) !== 3) {
+                  setDeckWarning("Choose 3 active Pokémon in your Battle Deck before playing!");
+                  setIsDeckModalOpen(true);
+                  return;
+                }
+                setDeckWarning(null);
+                setIsBetModalOpen(true);
+              }}
+            >
+              PLAY
+            </PixelButton>
+          </div>
+
           <PixelButton variant="locked" size="lg" disabled>
             BOSS
           </PixelButton>
         </footer>
+
+        {/* Battle Deck Builder Modal */}
+        <BattleDeckModal
+          isOpen={isDeckModalOpen}
+          onClose={() => setIsDeckModalOpen(false)}
+          onDeckUpdated={handleDeckUpdated}
+        />
+
+        {/* Bet Selection & Matchmaking Modal */}
+        <BetModal
+          isOpen={isBetModalOpen}
+          onClose={() => setIsBetModalOpen(false)}
+          playerCoins={displayCoins ?? 0}
+          userId={playerProfile?.id || ""}
+          gameTag={displayName}
+          activePokemon={playerProfile?.team?.[0]}
+        />
       </div>
     </main>
   );
 }
+
