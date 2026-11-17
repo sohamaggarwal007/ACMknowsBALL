@@ -13,6 +13,7 @@ import OnboardingWizard from "./onboarding-wizard";
 import BetModal from "./bet-modal";
 import BattleDeckModal from "./battle-deck-modal";
 import type { UserPokemonRecord } from "@/lib/services/pokemon.service";
+import InventoryModal from "./inventory-modal";
 
 interface PlayerProfile {
   id?: string;
@@ -34,6 +35,7 @@ export default function LandingScreen() {
   const [isBetModalOpen, setIsBetModalOpen] = useState(false);
   const [isDeckModalOpen, setIsDeckModalOpen] = useState(false);
   const [deckWarning, setDeckWarning] = useState<string | null>(null);
+  const [isShopOpen, setIsShopOpen] = useState(false);
 
   const handleDeckUpdated = (newTeam: UserPokemonRecord[]) => {
     setPlayerProfile((prev) => (prev ? { ...prev, team: newTeam } : null));
@@ -316,7 +318,11 @@ export default function LandingScreen() {
         </section>
 
         <footer className="fixed bottom-4 left-0 right-0 z-30 flex items-center justify-between px-6 sm:px-12 md:px-16">
-          <PixelButton variant="yellow" size="lg">
+          <PixelButton
+            variant="yellow"
+            size="lg"
+            onClick={() => setIsShopOpen(true)}
+          >
             SHOP
           </PixelButton>
 
@@ -363,6 +369,18 @@ export default function LandingScreen() {
           userId={playerProfile?.id || ""}
           gameTag={displayName}
           activePokemon={playerProfile?.team?.[0]}
+        />
+
+        {/* Pokémon Market / Inventory Modal */}
+        <InventoryModal
+          isOpen={isShopOpen}
+          onClose={() => setIsShopOpen(false)}
+          coins={displayCoins}
+          onCoinsChange={(newCoins) =>
+            setPlayerProfile((prev) =>
+              prev ? { ...prev, coins: newCoins } : null
+            )
+          }
         />
       </div>
     </main>

@@ -29,6 +29,9 @@ export function formatAssetSlug(name: string): string {
  * Example: getPokemonSpriteUrl(1) -> ".../sword-shield/1.webp"
  */
 export function getPokemonSpriteUrl(id: number | string): string {
+  if (typeof id === "string" && (id.startsWith("http://") || id.startsWith("https://") || id.startsWith("/"))) {
+    return id;
+  }
   const numericId = typeof id === "string" ? id.trim() : id;
   return `${POKEMON_SPRITE_BASE_URL}/${numericId}.webp`;
 }
