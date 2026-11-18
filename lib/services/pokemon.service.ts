@@ -1,6 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { handlePostgresError, NotFoundError } from "@/lib/api/errors";
-import { getPokemonSpriteUrl } from "@/lib/pokemon/sprites";
 
 export interface AssignPokemonParams {
 	userId: string;
@@ -65,20 +64,6 @@ export interface StarterPokemonRecord {
 	sprite_url: string;
 }
 
-interface RawPokemonRow {
-	id: string | number;
-	name: string;
-	hp: number;
-	attack: number;
-	defense: number;
-	special_attack: number;
-	special_defense: number;
-	speed: number;
-	type1: { name: string } | null;
-	type2: { name: string } | null;
-	sprite_url: string | number;
-}
-
 /**
  * Fetches all starter Pokemon (where isstarter is true).
  * Flattens type1 and type2 to their type names (e.g. type1: "Grass").
@@ -118,10 +103,6 @@ export async function getStarterPokemons(
 			typeof p.sprite_url === "number"
 				? p.sprite_url
 				: parseInt(String(p.sprite_url), 10) || 1;
-		const fullSpriteUrl =
-			typeof p.sprite_url === "string" && p.sprite_url.startsWith("http")
-				? p.sprite_url
-				: getPokemonSpriteUrl(pokedexNum);
 
 		return {
 			id: String(p.id),
@@ -156,127 +137,21 @@ export async function assignPokemonToUser(
 				? Number(params.pokemonId)
 				: params.pokemonId;
 
-		// 1. Try atomic PostgreSQL RPC `assign_starter_pokemon` first if available
 		const { data: rpcData, error: rpcError } = await supabase.rpc("assign_starter_pokemon", {
 			p_pokemon_id: targetPokemonId,
 			p_nickname: params.nickname ?? null,
 			p_user_id: params.userId ?? null,
 		});
 
-		if (!rpcError && rpcData) {
-			return { data: rpcData as UserPokemonRecord, error: null };
-		}
-
-		// 2. Fallback to direct table operations if RPC does not exist
-		if (params.isActive) {
-			const { data: existingRows } = await supabase
-				.from("user_pokemon")
-				.select("id, user_id, pokemon_id, nickname, level, xp, is_active, current_hp")
-				.eq("user_id", params.userId)
-				.limit(1);
-
-			if (existingRows && existingRows.length > 0) {
-				return { data: existingRows[0] as UserPokemonRecord, error: null };
-			}
-		}
-
-		const level = params.level ?? 1;
-		const xp = params.xp ?? 0;
-		const isActive = params.isActive ?? true;
-
-		const { data: basePokemon } = await supabase
-			.from("pokemon")
-			.select("hp")
-			.eq("id", targetPokemonId)
-			.maybeSingle();
-
-		const initialHp = basePokemon?.hp ?? 100;
-
-		const { data: userPokemon, error: insertError } = await supabase
-			.from("user_pokemon")
-			.insert({
-				user_id: params.userId,
-				pokemon_id: targetPokemonId,
-				nickname: params.nickname ?? null,
-				level,
-				xp,
-				is_active: isActive,
-				current_hp: initialHp,
-			})
-			.select()
-			.maybeSingle();
-
-		if (insertError) {
+		if (rpcError) {
 			return {
 				data: null,
-				error: new Error(insertError.message),
+				error: new Error(rpcError.message),
 			};
 		}
 
-		const createdPokemon = userPokemon || {
-			id: "up-" + Date.now(),
-			user_id: params.userId,
-			pokemon_id: String(targetPokemonId),
-			nickname: params.nickname ?? null,
-			level,
-			xp,
-			is_active: isActive,
-			current_hp: initialHp,
-		};
-
-		let assignedMoves: UserPokemonMove[] = [];
-
-		const { data: initialAttacks } = await supabase
-			.from("pokemon_attacks")
-			.select(
-				`
-        attack_id,
-        unlock_level,
-        attacks:attacks!pokemon_attacks_attack_id_fkey (
-          id,
-          name,
-          damage,
-          accuracy,
-          pp,
-          category
-        )
-      `,
-			)
-			.eq("pokemon_id", params.pokemonId)
-			.lte("unlock_level", level)
-			.order("unlock_level", { ascending: true })
-			.limit(4);
-
-		if (initialAttacks && initialAttacks.length > 0) {
-			const movesToInsert = initialAttacks.map((item, index) => {
-				const attackInfo = item.attacks as { pp?: number } | null;
-				return {
-					user_pokemon_id: createdPokemon.id,
-					attack_id: item.attack_id,
-					current_pp: attackInfo?.pp ?? 20,
-					slot: index + 1,
-				};
-			});
-
-			const { data: insertedMoves, error: movesError } = await supabase
-				.from("user_pokemon_moves")
-				.insert(movesToInsert)
-				.select();
-
-			if (!movesError && insertedMoves) {
-				assignedMoves = insertedMoves.map((m) => ({
-					attack_id: m.attack_id,
-					slot: m.slot,
-					current_pp: m.current_pp,
-				}));
-			}
-		}
-
 		return {
-			data: {
-				...createdPokemon,
-				moves: assignedMoves,
-			},
+			data: rpcData as UserPokemonRecord,
 			error: null,
 		};
 	} catch (err: unknown) {

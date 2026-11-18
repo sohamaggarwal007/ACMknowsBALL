@@ -1,8 +1,6 @@
-
 "use client";
 
 import React, { useState, useEffect } from "react";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useLogout } from "@/lib/hooks/use-logout";
 import { createClient } from "@/lib/supabase/client";
@@ -14,7 +12,8 @@ import OnboardingWizard from "./onboarding-wizard";
 import BetModal from "./bet-modal";
 import BattleDeckModal from "./battle-deck-modal";
 import type { UserPokemonRecord } from "@/lib/services/pokemon.service";
-import InventoryModal from "./inventory-modal";
+import ShopModal from "./shop/shop-modal";
+import BagModal from "./bag/bag-modal";
 
 interface PlayerProfile {
   id?: string;
@@ -37,6 +36,15 @@ export default function LandingScreen() {
   const [isDeckModalOpen, setIsDeckModalOpen] = useState(false);
   const [deckWarning, setDeckWarning] = useState<string | null>(null);
   const [isShopOpen, setIsShopOpen] = useState(false);
+  const [isBagOpen, setIsBagOpen] = useState(false);
+
+  const handleOpenShop = () => {
+    setIsShopOpen(true);
+  };
+
+  const handleOpenBag = () => {
+    setIsBagOpen(true);
+  };
 
   const handleDeckUpdated = (newTeam: UserPokemonRecord[]) => {
     setPlayerProfile((prev) => (prev ? { ...prev, team: newTeam } : null));
@@ -339,14 +347,26 @@ export default function LandingScreen() {
           </div>
         </section>
 
-        <footer className="fixed bottom-4 left-0 right-0 z-30 flex items-center justify-between px-6 sm:px-12 md:px-16">
-          <PixelButton
-            variant="yellow"
-            size="lg"
-            onClick={() => setIsShopOpen(true)}
-          >
-            SHOP
-          </PixelButton>
+        <footer className="fixed bottom-4 left-0 right-0 z-30 flex items-center justify-between px-4 sm:px-10 md:px-16">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <PixelButton
+              variant="yellow"
+              size="md"
+              onClick={handleOpenShop}
+              className="!min-w-[90px] sm:!min-w-[130px] md:!min-w-[150px] !px-3 sm:!px-5"
+            >
+              SHOP
+            </PixelButton>
+
+            <PixelButton
+              variant="blue"
+              size="md"
+              onClick={handleOpenBag}
+              className="!min-w-[90px] sm:!min-w-[130px] md:!min-w-[150px] !px-3 sm:!px-5"
+            >
+              BAG
+            </PixelButton>
+          </div>
 
           <div className="flex flex-col items-center">
             {deckWarning && (
@@ -398,8 +418,8 @@ export default function LandingScreen() {
           activePokemon={playerProfile?.team?.[0]}
         />
 
-        {/* Pokémon Market / Inventory Modal */}
-        <InventoryModal
+        {/* Dedicated Poké Market Modal */}
+        <ShopModal
           isOpen={isShopOpen}
           onClose={() => setIsShopOpen(false)}
           coins={displayCoins}
@@ -414,6 +434,21 @@ export default function LandingScreen() {
             )
           }
           onPokemonBought={() => {
+            checkUserStatus();
+          }}
+        />
+
+        {/* Dedicated Trainer Bag / Inventory Modal */}
+        <BagModal
+          isOpen={isBagOpen}
+          onClose={() => setIsBagOpen(false)}
+          coins={displayCoins}
+          onCoinsChange={(newCoins) =>
+            setPlayerProfile((prev) =>
+              prev ? { ...prev, coins: newCoins } : null
+            )
+          }
+          onInventoryChanged={() => {
             checkUserStatus();
           }}
         />

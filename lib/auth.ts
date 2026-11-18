@@ -1,20 +1,23 @@
 import { createClient } from "./supabase/server";
 
-const getAuthenticatedUser = async ()=>{
-    const supabase = await createClient();
-    const {data:{user}, error} = await supabase.auth.getUser();
+const getAuthenticatedUser = async () => {
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
 
-    if(error || !user){
-        return{
-            supabase,
-            user:null
-        }
-    }
-
+  if (error || !user) {
     return {
-        supabase,
-        user
-    }
-}
+      supabase,
+      user: null,
+    };
+  }
 
-export default getAuthenticatedUser
+  return {
+    supabase,
+    user,
+  };
+};
+
+export default getAuthenticatedUser;

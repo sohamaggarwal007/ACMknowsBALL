@@ -1,4 +1,3 @@
-import { NextRequest } from "next/server";
 import { apiHandler, parseBody, requireAuth } from "@/lib/api";
 import {
   getUserDeck,
