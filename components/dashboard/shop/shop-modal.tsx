@@ -377,9 +377,9 @@ export default function ShopModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 md:p-6 bg-black/75 backdrop-blur-[3px] select-none">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-3 md:p-4 bg-black/80 backdrop-blur-[3px] select-none">
       {/* Outer Wooden Frame Container */}
-      <div className="relative w-full max-w-4xl bg-[#67381b] border-[4px] border-[#381a07] rounded-[28px] sm:rounded-[36px] shadow-[0_16px_36px_rgba(0,0,0,0.85),inset_0_2px_4px_rgba(255,255,255,0.18)] p-4 sm:p-6 md:p-8 flex flex-col max-h-[92vh] overflow-hidden">
+      <div className="relative w-full h-[96vh] max-w-[98vw] bg-[#67381b] border-[4px] border-[#381a07] rounded-[24px] sm:rounded-[32px] shadow-[0_16px_36px_rgba(0,0,0,0.85),inset_0_2px_4px_rgba(255,255,255,0.18)] p-3 sm:p-5 md:p-6 flex flex-col overflow-hidden">
         {/* Header */}
         <div className="text-center mt-1 sm:mt-2 mb-3">
           <div className="flex items-center justify-between gap-2 flex-wrap mb-1">
@@ -510,7 +510,7 @@ export default function ShopModal({
         </div>
 
         {/* Scrollable Content Area */}
-        <div className="flex-1 overflow-y-auto pr-1 pb-2 custom-scrollbar max-h-[56vh]">
+        <div className="flex-1 min-h-0 overflow-y-auto pr-1 pb-2 custom-scrollbar">
           {/* TAB 1: SHOP POKÉMON */}
           {activeTab === "pokemon" && (
             <div>
@@ -540,7 +540,7 @@ export default function ShopModal({
                 </div>
               ) : rarityFilter !== "all" ? (
                 /* Single Rarity Filter Grid */
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3.5 sm:gap-4">
                   {filteredShopPokemon.map((pokemon) => (
                     <ShopPokemonCard
                       key={pokemon.id}
@@ -575,7 +575,7 @@ export default function ShopModal({
                         </div>
 
                         {/* Cards Grid */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3.5 sm:gap-4">
                           {items.map((pokemon) => (
                             <ShopPokemonCard
                               key={pokemon.id}
@@ -626,7 +626,7 @@ export default function ShopModal({
                 </div>
               ) : itemCategoryFilter !== "all" ? (
                 /* Filtered Items Grid */
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3.5 sm:gap-4">
                   {filteredShopItems.map((item) => (
                     <ShopItemCard
                       key={item.id}
@@ -651,7 +651,7 @@ export default function ShopModal({
                       </div>
 
                       {/* Items Grid */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3.5 sm:gap-4">
                         {group.items.map((item) => (
                           <ShopItemCard
                             key={item.id}
