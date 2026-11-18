@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import PokemonSprite from "@/components/ui/pokemon-sprite";
@@ -11,6 +11,7 @@ interface BattleMove {
   name: string;
   damage: number;
   accuracy: number;
+  priority?: number;
   current_pp?: number;
   pp?: number;
   category?: string;
@@ -18,23 +19,36 @@ interface BattleMove {
 }
 
 interface PokeStats {
-  id: string | number;
-  name: string;
-  rem_hel: number;
-  max_hp: number;
-  nickname?: string | null;
+  id?: string | number;
   pokemon_id?: string | number;
-  sprite_url?: string;
+  name: string;
+  rem_hel?: number;
+  hp?: number;
+  max_hp?: number;
+  level?: number;
+  attack?: number;
+  defense?: number;
+  special_attack?: number;
+  special_defense?: number;
+  speed?: number;
+  type1?: string;
+  type2?: string;
+  nickname?: string | null;
+  sprite_url?: string | number;
+  pokedex_id?: string | number;
   moves?: BattleMove[];
+  pokemon?: any;
 }
 
-interface BattleUser {
-  id: string;
-  userId?: string;
+interface BattlePlayerState {
+  id?: string;
+  userId: string;
   gameTag: string;
   socketId: string;
-  hp?: number;
-  maxHp?: number;
+  hp: number;
+  maxHp: number;
+  ready?: boolean;
+  selectedMove?: BattleMove | null;
   poke: PokeStats;
   pokemon?: any;
 }
@@ -45,14 +59,17 @@ interface BattleState {
   betAmount?: number;
   pot: number;
   status: "ACTIVE" | "FINISHED";
-  turn: string;
+  phase?: "SELECTION" | "RESOLVING" | "FINISHED";
+  round?: number;
+  turnDeadline?: number | null;
   winner?: string;
   loser?: string;
-  user1: BattleUser;
-  user2: BattleUser;
-  player1?: BattleUser;
-  player2?: BattleUser;
+  user1: BattlePlayerState;
+  user2: BattlePlayerState;
+  player1?: BattlePlayerState;
+  player2?: BattlePlayerState;
   logs: string[];
+  lastRoundEvents?: any;
 }
 
 export default function BattleArenaPage() {
@@ -63,34 +80,70 @@ export default function BattleArenaPage() {
   const [battleState, setBattleState] = useState<BattleState | null>(null);
   const [currentUserId, setCurrentUserId] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
-  const [dialogueText, setDialogueText] = useState<string>("");
+  const [isLockedIn, setIsLockedIn] = useState<boolean>(false);
+  const [selectedMoveName, setSelectedMoveName] = useState<string | null>(null);
 
-  // Animation states for battle action impacts
+  // 20s Attack Timer
+  const [timeLeft, setTimeLeft] = useState<number>(20);
+
+  // Animations & Floating damage popups
   const [attackingSide, setAttackingSide] = useState<"player" | "opponent" | null>(null);
   const [hitSide, setHitSide] = useState<"player" | "opponent" | null>(null);
   const [activeMoveName, setActiveMoveName] = useState<string | null>(null);
+  const [playerDamageText, setPlayerDamageText] = useState<{ text: string; color: string } | null>(null);
+  const [oppDamageText, setOppDamageText] = useState<{ text: string; color: string } | null>(null);
 
-  // 1. Fetch current user and match state from backend
+  const prevRoundRef = useRef<number>(1);
+  const prevMyHpRef = useRef<number | null>(null);
+  const prevOppHpRef = useRef<number | null>(null);
+
+  // 1. Fetch current user and initial match state
   useEffect(() => {
     let isCancelled = false;
 
     async function init() {
       try {
         const userRes = await fetch("/api/user/me");
+        let fetchedUserId = "";
+        let fetchedGameTag = "";
+
         if (userRes.ok) {
           const userJson = await userRes.json();
           const p = userJson.data?.player ?? userJson.player;
-          if (p?.id && !isCancelled) setCurrentUserId(p.id);
+          fetchedUserId =
+            userJson.data?.userId ||
+            userJson.userId ||
+            userJson.data?.player?.id ||
+            userJson.player?.id ||
+            userJson.data?.id ||
+            "";
+          fetchedGameTag = (typeof p === "object" ? p?.game_tag : "") || "";
+
+          if (fetchedUserId && !isCancelled) {
+            setCurrentUserId(fetchedUserId);
+          }
         }
 
         if (roomId) {
           const matchRes = await fetch(`/api/match?roomId=${roomId}`);
           if (matchRes.ok) {
             const matchJson = await matchRes.json();
-            const state = matchJson.data?.battleState ?? matchJson.battleState ?? (matchJson.data?.roomId ? matchJson.data : null);
+            const state =
+              matchJson.data?.battleState ??
+              matchJson.battleState ??
+              (matchJson.data?.roomId ? matchJson.data : null);
+
             if (state && !isCancelled) {
               setBattleState(state);
-              if (state.logs?.[0]) setDialogueText(state.logs[0]);
+              if (state.round) prevRoundRef.current = state.round;
+
+              // Fallback resolve currentUserId if needed
+              if (!fetchedUserId) {
+                if (fetchedGameTag) {
+                  if (state.user1?.gameTag === fetchedGameTag) setCurrentUserId(state.user1.userId || state.user1.id);
+                  else if (state.user2?.gameTag === fetchedGameTag) setCurrentUserId(state.user2.userId || state.user2.id);
+                }
+              }
             }
           }
         }
@@ -105,7 +158,23 @@ export default function BattleArenaPage() {
     };
   }, [roomId]);
 
-  // 2. Connect to real-time socket room
+  // 2. Real-time 20-second Round Timer Synchronizer
+  useEffect(() => {
+    if (!battleState?.turnDeadline || battleState.status !== "ACTIVE") {
+      return;
+    }
+
+    const updateTimer = () => {
+      const remaining = Math.max(0, Math.ceil((battleState.turnDeadline! - Date.now()) / 1000));
+      setTimeLeft(remaining);
+    };
+
+    updateTimer();
+    const interval = setInterval(updateTimer, 500);
+    return () => clearInterval(interval);
+  }, [battleState?.turnDeadline, battleState?.status, battleState?.round]);
+
+  // 3. Connect to real-time socket room
   useEffect(() => {
     if (!roomId || !currentUserId) return;
 
@@ -115,29 +184,79 @@ export default function BattleArenaPage() {
     socket.emit("join_battle", { roomId, userId: currentUserId });
 
     function onBattleState(state: BattleState) {
-      setBattleState((prev) => {
-        // Trigger visual hit shake animation if HP changed
-        if (prev && state) {
-          const isU1 = (state.user1?.id || state.user1?.userId) === currentUserId;
-          const prevOppHp = (isU1 ? prev.user2?.hp : prev.user1?.hp) ?? 100;
-          const currOppHp = (isU1 ? state.user2?.hp : state.user1?.hp) ?? 100;
-          const prevMyHp = (isU1 ? prev.user1?.hp : prev.user2?.hp) ?? 100;
-          const currMyHp = (isU1 ? state.user1?.hp : state.user2?.hp) ?? 100;
+      if (!state) return;
 
-          if (currOppHp < prevOppHp) {
-            setHitSide("opponent");
-            setTimeout(() => setHitSide(null), 600);
-          } else if (currMyHp < prevMyHp) {
-            setHitSide("player");
-            setTimeout(() => setHitSide(null), 600);
-          }
+      const p1 = state.user1 || state.player1;
+      const p2 = state.user2 || state.player2;
+
+      const isU1 = (p1?.id || p1?.userId) === currentUserId;
+      const myUser = isU1 ? p1 : p2;
+      const oppUser = isU1 ? p2 : p1;
+
+      const currMyHp = Number(myUser?.hp ?? myUser?.poke?.rem_hel ?? 100);
+      const currOppHp = Number(oppUser?.hp ?? oppUser?.poke?.rem_hel ?? 100);
+
+      // Trigger floating damage indicators and animations from lastRoundEvents
+      if (state.lastRoundEvents && state.lastRoundEvents.first) {
+        const { first, second } = state.lastRoundEvents;
+
+        const triggerActionFeedback = (act: any, delay: number) => {
+          if (!act) return;
+          setTimeout(() => {
+            const isPlayerTarget = (act.targetId === currentUserId);
+            const isMiss = Boolean(act.missed);
+            const text = isMiss
+              ? "MISSED!"
+              : `-${act.damage} HP${act.effectivenessDesc === "super" ? "!" : ""}`;
+            const color = isMiss ? "text-red-400" : "text-[#fde047]";
+
+            if (isPlayerTarget) {
+              setPlayerDamageText({ text, color });
+              setHitSide("player");
+              setTimeout(() => {
+                setPlayerDamageText(null);
+                setHitSide(null);
+              }, 800);
+            } else {
+              setOppDamageText({ text, color });
+              setHitSide("opponent");
+              setTimeout(() => {
+                setOppDamageText(null);
+                setHitSide(null);
+              }, 800);
+            }
+          }, delay);
+        };
+
+        triggerActionFeedback(first, 100);
+        if (second) triggerActionFeedback(second, 900);
+      } else {
+        // Fallback hit shakes on HP drop
+        if (prevMyHpRef.current !== null && currMyHp < prevMyHpRef.current) {
+          setHitSide("player");
+          setTimeout(() => setHitSide(null), 550);
         }
-        return state;
-      });
-
-      if (state.logs && state.logs.length > 0) {
-        setDialogueText(state.logs[0]);
+        if (prevOppHpRef.current !== null && currOppHp < prevOppHpRef.current) {
+          setHitSide("opponent");
+          setTimeout(() => setHitSide(null), 550);
+        }
       }
+
+      prevMyHpRef.current = currMyHp;
+      prevOppHpRef.current = currOppHp;
+
+      // Handle round transitions: always unlock move selection on new round
+      const newRound = Number(state.round || 1);
+      if (newRound > prevRoundRef.current) {
+        prevRoundRef.current = newRound;
+        setIsLockedIn(false);
+        setSelectedMoveName(null);
+      } else if (!myUser?.ready || state.status === "FINISHED") {
+        setIsLockedIn(false);
+        setSelectedMoveName(null);
+      }
+
+      setBattleState(state);
     }
 
     function onBattleError(err: { message: string }) {
@@ -154,32 +273,40 @@ export default function BattleArenaPage() {
     };
   }, [roomId, currentUserId]);
 
-  // Turn-by-turn attack action sent to backend
-  const handleAttack = (move: BattleMove) => {
+  // Handle simultaneous move selection
+  const handleSelectMove = (move: BattleMove) => {
     if (!battleState || battleState.status !== "ACTIVE") return;
-    if (battleState.turn !== currentUserId) return;
+    if (isLockedIn) return;
+    if ((move.current_pp ?? 1) <= 0) return;
 
-    const damage = move.damage || 25;
-    const moveName = move.name || "TACKLE";
-
-    // Trigger visual attacking animations
-    setActiveMoveName(moveName);
+    setIsLockedIn(true);
+    setSelectedMoveName(move.name);
+    setActiveMoveName(move.name);
     setAttackingSide("player");
 
     setTimeout(() => {
       setAttackingSide(null);
       setActiveMoveName(null);
-    }, 700);
+    }, 600);
 
-    // Live Socket Battle Action to backend
     const socket = getSocket();
     if (socket) {
-      socket.emit("battle_action", {
+      socket.emit("select_move", {
         roomId,
         userId: currentUserId,
-        actionType: "ATTACK",
-        moveName,
-        damage,
+        attackId: move.attack_id,
+        moveName: move.name,
+        move: {
+          attack_id: move.attack_id,
+          name: move.name,
+          damage: Number(move.damage || 40),
+          accuracy: Number(move.accuracy ?? 100),
+          priority: Number(move.priority || 0),
+          category: move.category || "physical",
+          type: move.type || "normal",
+          current_pp: move.current_pp,
+          pp: move.pp,
+        },
       });
     }
   };
@@ -233,44 +360,70 @@ export default function BattleArenaPage() {
   const myUser = isPlayer1 ? p1 : p2;
   const oppUser = isPlayer1 ? p2 : p1;
 
-  const isMyTurn = battleState.status === "ACTIVE" && battleState.turn === currentUserId;
-  const isWinner = battleState.status === "FINISHED" && battleState.winner === currentUserId;
+  const isWinner = battleState.status === "FINISHED" && (battleState.winner === currentUserId || battleState.winner === myUser?.id);
+  const isFinished = battleState.status === "FINISHED";
 
-  // Resolve Pokemon Stats { id, rem_hel, max_hp, moves }
+  // Pokemon Stats & Info
   const myPoke = myUser?.poke || myUser?.pokemon || {};
-  const myPokeName = myPoke.name || myPoke.nickname || "POKÉMON";
-  const myPokeId = myPoke.id || myPoke.pokemon_id || 25;
-  const myHp = myPoke.rem_hel ?? myUser?.hp ?? 100;
-  const myMaxHp = myPoke.max_hp ?? myUser?.maxHp ?? 100;
+  const myPokeName = (myPoke.name || myPoke.nickname || myUser?.gameTag || "POKÉMON").toUpperCase();
+  const myLevel = myPoke.level || 5;
+  const myHp = Math.max(0, Number(myUser?.hp ?? myPoke.rem_hel ?? myPoke.hp ?? 100));
+  const myMaxHp = Math.max(1, Number(myUser?.maxHp ?? myPoke.max_hp ?? 100));
   const myHpPct = Math.max(0, Math.min(100, (myHp / myMaxHp) * 100));
 
   const oppPoke = oppUser?.poke || oppUser?.pokemon || {};
-  const oppPokeName = oppPoke.name || oppPoke.nickname || "ENEMY";
-  const oppPokeId = oppPoke.id || oppPoke.pokemon_id || 16;
-  const oppHp = oppPoke.rem_hel ?? oppUser?.hp ?? 100;
-  const oppMaxHp = oppPoke.max_hp ?? oppUser?.maxHp ?? 100;
+  const oppPokeName = (oppPoke.name || oppPoke.nickname || oppUser?.gameTag || "ENEMY").toUpperCase();
+  const oppLevel = oppPoke.level || 5;
+  const oppHp = Math.max(0, Number(oppUser?.hp ?? oppPoke.rem_hel ?? oppPoke.hp ?? 100));
+  const oppMaxHp = Math.max(1, Number(oppUser?.maxHp ?? oppPoke.max_hp ?? 100));
   const oppHpPct = Math.max(0, Math.min(100, (oppHp / oppMaxHp) * 100));
 
-  // Direct Attacks List (4 moves) - derived dynamically from database moves
+  // Bulletproof Pokédex number resolution for sprites
+  const resolvePokedexId = (poke: any, fallback: number): number | string => {
+    const raw = poke?.sprite_url ?? poke?.pokemon?.sprite_url ?? poke?.pokedex_id;
+    if (raw && !isNaN(Number(raw)) && Number(raw) > 0 && Number(raw) <= 1025) {
+      return Number(raw);
+    }
+    const name = String(poke?.name || poke?.nickname || "").toLowerCase().trim();
+    if (name) {
+      return name;
+    }
+    return fallback;
+  };
+
+  const myPokedexNum = resolvePokedexId(myPoke, 25);
+  const oppPokedexNum = resolvePokedexId(oppPoke, 16);
+
+  // Normalize moves array safely
+  const rawMoves = Array.isArray(myPoke.moves)
+    ? myPoke.moves
+    : myPoke.moves && typeof myPoke.moves === "object"
+    ? Object.values(myPoke.moves)
+    : [];
+
   const myMoves: BattleMove[] =
-    myPoke.moves && myPoke.moves.length > 0
-      ? myPoke.moves.slice(0, 4).map((m: any) => ({
-        name: (m.attacks?.name || m.name || "TACKLE").toUpperCase(),
-        damage: Number(m.attacks?.damage || m.damage || 25),
-        accuracy: Number(m.attacks?.accuracy || m.accuracy || 100),
-        pp: Number(m.attacks?.pp || m.pp || 30),
-        current_pp: Number(m.current_pp ?? m.attacks?.pp ?? m.pp ?? 30),
-        type: String(m.attacks?.type?.name || m.attacks?.type || m.type || "normal").toLowerCase(),
-      }))
+    rawMoves.length > 0
+      ? rawMoves.slice(0, 4).map((m: any) => ({
+          attack_id: m.attack_id || m.id || m.attacks?.id,
+          name: (m.attacks?.name || m.name || "TACKLE").toUpperCase(),
+          damage: Number(m.attacks?.damage || m.damage || 40),
+          accuracy: Number(m.attacks?.accuracy ?? m.accuracy ?? 100),
+          priority: Number(m.attacks?.priority ?? m.priority ?? 0),
+          pp: Number(m.attacks?.pp || m.pp || 30),
+          current_pp: Number(m.current_pp ?? m.attacks?.pp ?? m.pp ?? 30),
+          type: String(m.attacks?.type?.name || m.attacks?.type || m.type || "normal").toLowerCase(),
+          category: String(m.attacks?.category || m.category || "physical").toLowerCase(),
+        }))
       : [
-        { name: "TACKLE", damage: 40, accuracy: 100, pp: 35, current_pp: 35, type: "normal" },
-        { name: "QUICK ATTACK", damage: 40, accuracy: 100, pp: 30, current_pp: 30, type: "normal" },
-        { name: "SLAM", damage: 50, accuracy: 75, pp: 20, current_pp: 20, type: "normal" },
-        { name: "SWIFT", damage: 60, accuracy: 100, pp: 20, current_pp: 20, type: "normal" },
-      ];
+          { name: "TACKLE", damage: 40, accuracy: 100, priority: 0, pp: 35, current_pp: 35, type: "normal", category: "physical" },
+          { name: "QUICK ATTACK", damage: 40, accuracy: 100, priority: 1, pp: 30, current_pp: 30, type: "normal", category: "physical" },
+          { name: "SLAM", damage: 50, accuracy: 75, priority: 0, pp: 20, current_pp: 20, type: "normal", category: "physical" },
+          { name: "SWIFT", damage: 60, accuracy: 100, priority: 0, pp: 20, current_pp: 20, type: "normal", category: "special" },
+        ];
 
   const coinBet = battleState.coin_bet || battleState.betAmount || 25;
   const pot = battleState.pot || coinBet * 2;
+  const roundNum = battleState.round || 1;
 
   const getHpBarColor = (pct: number) => {
     if (pct > 50) return "bg-[#22c55e]";
@@ -278,23 +431,36 @@ export default function BattleArenaPage() {
     return "bg-[#ef4444]";
   };
 
-  const getTypeColor = (type?: string) => {
+  const getTypeBadgeStyle = (type?: string) => {
     const t = (type || "normal").toLowerCase();
     switch (t) {
       case "fire": return "bg-[#ef4444] text-white";
       case "water": return "bg-[#3b82f6] text-white";
       case "grass": return "bg-[#22c55e] text-white";
-      case "electric": return "bg-[#eab308] text-[#3e1d08]";
-      case "flying": return "bg-[#0284c7] text-white";
-      case "steel": return "bg-[#64748b] text-white";
+      case "electric": return "bg-[#eab308] text-black";
+      case "ice": return "bg-[#06b6d4] text-white";
+      case "fighting": return "bg-[#b91c1c] text-white";
       case "poison": return "bg-[#a855f7] text-white";
+      case "ground": return "bg-[#d97706] text-white";
+      case "flying": return "bg-[#0284c7] text-white";
+      case "psychic": return "bg-[#ec4899] text-white";
+      case "bug": return "bg-[#84cc16] text-white";
+      case "rock": return "bg-[#78716c] text-white";
+      case "ghost": return "bg-[#6366f1] text-white";
+      case "dragon": return "bg-[#7c3aed] text-white";
+      case "dark": return "bg-[#334155] text-white";
+      case "steel": return "bg-[#64748b] text-white";
+      case "fairy": return "bg-[#f472b6] text-white";
       default: return "bg-[#6b7280] text-white";
     }
   };
 
+  const myReady = Boolean(myUser?.ready || isLockedIn);
+  const oppReady = Boolean(oppUser?.ready);
+
   return (
-    <main className="relative min-h-screen w-full overflow-hidden select-none bg-[url('/pokemon_battle_page.jpg')] bg-cover bg-center bg-no-repeat flex flex-col justify-between font-mono">
-      {/* Inline Keyframe Animations */}
+    <main className="relative min-h-screen w-full select-none bg-[url('/pokemon_battle_page.jpg')] bg-cover bg-center bg-no-repeat flex flex-col justify-between overflow-hidden font-mono">
+      {/* Keyframe Animations */}
       <style jsx>{`
         @keyframes playerLunge {
           0% { transform: translate(0, 0) scale(1); }
@@ -324,245 +490,245 @@ export default function BattleArenaPage() {
         }
       `}</style>
 
-      {/* Top Header Bar */}
-      <header className="fixed top-2 left-2 right-2 z-30 flex items-center justify-between px-2 sm:px-4 pointer-events-none">
-        <button
-          onClick={handleForfeit}
-          className="pointer-events-auto px-3 py-1 bg-[#ef4444] hover:bg-[#dc2626] text-white text-xs font-black rounded-lg border-2 border-[#7f1d1d] shadow-[0_2px_0_#450a0a] uppercase cursor-pointer"
-        >
-          &larr; FORFEIT
-        </button>
-
-        <div className="pointer-events-auto rounded-xl border-2 border-[#3e1d08] bg-[#6d3b14]/90 px-4 py-1 text-center shadow-[0_3px_0_#2b1203]">
-          <span className="text-[10px] font-bold text-[#fef3c7] uppercase block">
-            ROOM: {battleState.roomId} | WAGER: ${coinBet} | POT: ${pot}
-          </span>
-        </div>
-
-        <div
-          className={`pointer-events-auto rounded-xl border-2 px-3 py-1 text-center font-black text-xs uppercase shadow-[0_2px_0_#000] ${battleState.status === "FINISHED"
-            ? isWinner
-              ? "bg-[#22c55e] text-white border-[#15803d]"
-              : "bg-[#ef4444] text-white border-[#991b1b]"
-            : isMyTurn
-              ? "bg-[#ffe272] text-[#3e1d08] border-[#b45309] animate-pulse"
-              : "bg-[#334155] text-[#94a3b8] border-[#1e293b]"
-            }`}
-        >
-          {battleState.status === "FINISHED"
-            ? isWinner
-              ? "VICTORY!"
-              : "DEFEAT!"
-            : isMyTurn
-              ? "YOUR TURN"
-              : "OPPONENT'S TURN"}
-        </div>
-      </header>
-
-      {/* Attack FX Overlay */}
+      {/* Floating Attack Callout FX Banner */}
       {activeMoveName && (
-        <div className="fixed inset-0 z-20 pointer-events-none flex items-center justify-center">
-          <div className="bg-black/60 px-6 py-2 rounded-2xl border-2 border-[#ffe272] text-xl font-black text-[#ffe272] tracking-widest uppercase animate-bounce drop-shadow-[0_4px_8px_rgba(0,0,0,0.8)]">
+        <div className="fixed inset-0 z-40 pointer-events-none flex items-center justify-center">
+          <div className="bg-black/85 px-8 py-3 border-[4px] border-[#ffe272] shadow-[0_8px_0_#000] text-2xl font-black text-[#ffe272] tracking-widest uppercase animate-bounce">
             {activeMoveName}!
           </div>
         </div>
       )}
 
-      {/* ============================================================== */}
-      {/* BATTLE STAGE: Two Pokémon Facing Each Other                    */}
-      {/* ============================================================== */}
-      <div className="relative flex-1 w-full max-w-4xl mx-auto flex flex-col justify-between pt-14 pb-2 px-3 sm:px-6">
+      {/* Minimal Top Header Bar */}
+      <header className="z-20 w-full flex items-center justify-between p-3 sm:p-5">
+        <button
+          onClick={handleForfeit}
+          className="cursor-pointer px-4 py-1.5 bg-[#ef4444] hover:bg-[#dc2626] text-white text-xs font-black uppercase border-[3px] border-black shadow-[3px_3px_0_#000] active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_#000]"
+        >
+          &larr; FORFEIT
+        </button>
 
-        {/* ---------------- OPPONENT SECTION (Top Right) ---------------- */}
-        <div className="relative w-full flex items-start justify-between min-h-[160px]">
-          {/* Opponent HP HUD */}
-          <div className="w-60 sm:w-72 bg-[#e2e8f0]/95 border-4 border-[#334155] rounded-tl-2xl rounded-br-2xl p-2.5 shadow-[4px_4px_0_rgba(0,0,0,0.5)]">
-            <div className="flex items-center justify-between border-b-2 border-[#94a3b8] pb-1 mb-1.5">
-              <span className="text-sm sm:text-base font-black text-[#1e293b] uppercase truncate">
+        {/* Center Round & 20s Countdown Timer */}
+        <div className="flex items-center gap-2 sm:gap-3 bg-black/85 border-[3px] border-[#ffe272] px-3.5 py-1.5 shadow-[3px_3px_0_#000]">
+          <span className="text-xs font-black text-[#ffe272] uppercase tracking-wider">
+            ROUND {roundNum} • POT: {pot}
+          </span>
+          <span className="text-gray-500 font-bold">|</span>
+          <span
+            className={`text-xs font-black font-mono tracking-wider ${
+              timeLeft <= 5 ? "text-[#ef4444] animate-pulse" : "text-[#4ade80]"
+            }`}
+          >
+            ⏳ {timeLeft}s
+          </span>
+        </div>
+
+        <div className="bg-black/80 border-[3px] border-black px-3 py-1.5 shadow-[3px_3px_0_#000]">
+          <span className={`text-xs font-black uppercase ${myReady ? "text-[#4ade80]" : "text-[#fcd34d] animate-pulse"}`}>
+            {myReady ? "✓ LOCKED IN" : "SELECT ATTACK"}
+          </span>
+        </div>
+      </header>
+
+      {/* Main Battle Scene (Full Screen Arena) */}
+      <div className="relative flex-1 w-full max-w-6xl mx-auto flex flex-col justify-between p-4 sm:p-8">
+
+        {/* ----------------- OPPONENT SECTION (Top Right) ----------------- */}
+        <div className="relative w-full flex items-start justify-between min-h-[170px]">
+          {/* Opponent Sleek Pixel HUD (Top-Left) */}
+          <div className="w-56 sm:w-72 bg-[#f8fafc] border-[3px] border-black p-2.5 shadow-[4px_4px_0_#000]">
+            <div className="flex items-center justify-between border-b-2 border-black pb-1 mb-1.5">
+              <span className="text-xs sm:text-sm font-black text-black uppercase truncate">
                 {oppPokeName}
               </span>
-              <div className="flex items-center gap-1">
-                <span className="text-xs font-black text-[#ef4444]">♀</span>
-                <span className="text-xs font-black text-[#334155]">Lv.42</span>
-              </div>
+              <span className="text-xs font-black text-gray-700">Lv.{oppLevel}</span>
             </div>
 
             {/* HP Bar */}
-            <div className="flex items-center gap-1.5 bg-[#475569] p-1 rounded-md border border-[#1e293b]">
-              <span className="text-[10px] font-black bg-[#f59e0b] text-[#3e1d08] px-1 rounded font-mono">
+            <div className="flex items-center gap-1.5 bg-black p-1 border border-black">
+              <span className="text-[9px] font-black bg-[#f59e0b] text-black px-1">
                 HP
               </span>
-              <div className="flex-1 bg-[#1e293b] h-3 rounded-sm p-0.5 overflow-hidden">
+              <div className="flex-1 bg-[#1e293b] h-3 p-0.5 overflow-hidden">
                 <div
-                  className={`h-full transition-all duration-500 rounded-xs ${getHpBarColor(oppHpPct)}`}
+                  className={`h-full transition-all duration-500 ${getHpBarColor(oppHpPct)}`}
                   style={{ width: `${oppHpPct}%` }}
                 />
               </div>
             </div>
 
-            <div className="flex justify-between items-center text-[10px] font-bold text-[#64748b] mt-0.5 px-0.5">
+            <div className="flex justify-between items-center text-[10px] font-bold text-gray-700 mt-1">
               <span>{oppUser?.gameTag || "OPPONENT"}</span>
-              <span className="font-mono">{oppHp} / {oppMaxHp}</span>
+              <span className="font-mono font-black">{oppHp} / {oppMaxHp}</span>
             </div>
+
+            {oppReady && (
+              <div className="mt-1 flex items-center gap-1 text-[9px] font-black text-[#15803d]">
+                <span className="h-2 w-2 rounded-full bg-[#22c55e] animate-ping" />
+                OPPONENT READY
+              </div>
+            )}
           </div>
 
-          {/* Opponent Sprite (Front View, Facing Bottom-Left) */}
+          {/* Opponent Pokémon Standing on Top-Right Dark Grass */}
           <div
-            className={`relative flex flex-col items-center mr-4 sm:mr-14 transition-all ${attackingSide === "opponent" ? "anim-opp-lunge" : ""
-              } ${hitSide === "opponent" ? "anim-hit-shake" : ""}`}
+            className={`relative flex flex-col items-center mr-6 sm:mr-20 transition-all ${
+              attackingSide === "opponent" ? "anim-opp-lunge" : ""
+            } ${hitSide === "opponent" ? "anim-hit-shake" : ""}`}
           >
+            {/* Floating Damage / Miss Indicator */}
+            {oppDamageText && (
+              <div className="absolute -top-10 left-1/2 -translate-x-1/2 z-30 pointer-events-none text-xs sm:text-sm font-black px-2 py-0.5 bg-black/90 border-2 border-black rounded shadow-[2px_2px_0_#000] animate-bounce whitespace-nowrap">
+                <span className={oppDamageText.color}>{oppDamageText.text}</span>
+              </div>
+            )}
+
             <PokemonSprite
-              pokemonId={oppPokeId}
+              pokemonId={oppPokedexNum}
               name={oppPokeName}
               view="front"
               animated={true}
-              size={145}
-              className="drop-shadow-[0_10px_10px_rgba(0,0,0,0.6)]"
+              size={150}
+              className="drop-shadow-[0_16px_14px_rgba(0,0,0,0.7)]"
             />
           </div>
         </div>
 
-        {/* ---------------- PLAYER SECTION (Bottom Left) ---------------- */}
-        <div className="relative w-full flex items-end justify-between min-h-[180px]">
-          {/* Player Sprite (Back View, Facing Top-Right) */}
-          <div
-            className={`relative flex flex-col items-center ml-4 sm:ml-12 transition-all ${attackingSide === "player" ? "anim-player-lunge" : ""
+        {/* ----------------- PLAYER SECTION (Bottom Left) ----------------- */}
+        <div className="relative w-full flex items-end justify-between min-h-[220px]">
+          {/* Player Pokémon Standing on Bottom-Left Dark Grass */}
+          <div className="flex flex-col items-start gap-2">
+            {/* Player Sleek Pixel HUD (Directly above Player) */}
+            <div className="w-56 sm:w-72 bg-[#f8fafc] border-[3px] border-black p-2.5 shadow-[4px_4px_0_#000]">
+              <div className="flex items-center justify-between border-b-2 border-black pb-1 mb-1.5">
+                <span className="text-xs sm:text-sm font-black text-black uppercase truncate">
+                  {myPokeName}
+                </span>
+                <span className="text-xs font-black text-gray-700">Lv.{myLevel}</span>
+              </div>
+
+              {/* HP Bar */}
+              <div className="flex items-center gap-1.5 bg-black p-1 border border-black">
+                <span className="text-[9px] font-black bg-[#f59e0b] text-black px-1">
+                  HP
+                </span>
+                <div className="flex-1 bg-[#1e293b] h-3 p-0.5 overflow-hidden">
+                  <div
+                    className={`h-full transition-all duration-500 ${getHpBarColor(myHpPct)}`}
+                    style={{ width: `${myHpPct}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-between items-center text-[10px] font-bold text-gray-700 mt-1">
+                <span>{myUser?.gameTag || "YOU"}</span>
+                <span className="font-mono font-black">{myHp} / {myMaxHp}</span>
+              </div>
+            </div>
+
+            {/* Player Sprite (Back View) */}
+            <div
+              className={`relative flex flex-col items-center ml-4 sm:ml-12 transition-all ${
+                attackingSide === "player" ? "anim-player-lunge" : ""
               } ${hitSide === "player" ? "anim-hit-shake" : ""}`}
-          >
-            <PokemonSprite
-              pokemonId={myPokeId}
-              name={myPokeName}
-              view="back"
-              animated={true}
-              size={185}
-              className="drop-shadow-[0_12px_12px_rgba(0,0,0,0.7)]"
-            />
-          </div>
+            >
+              {/* Floating Damage / Miss Indicator */}
+              {playerDamageText && (
+                <div className="absolute -top-10 left-1/2 -translate-x-1/2 z-30 pointer-events-none text-xs sm:text-sm font-black px-2 py-0.5 bg-black/90 border-2 border-black rounded shadow-[2px_2px_0_#000] animate-bounce whitespace-nowrap">
+                  <span className={playerDamageText.color}>{playerDamageText.text}</span>
+                </div>
+              )}
 
-          {/* Player HP HUD */}
-          <div className="w-64 sm:w-80 bg-[#e2e8f0]/95 border-4 border-[#334155] rounded-tl-2xl rounded-br-2xl p-2.5 shadow-[4px_4px_0_rgba(0,0,0,0.5)] mb-2">
-            <div className="flex items-center justify-between border-b-2 border-[#94a3b8] pb-1 mb-1.5">
-              <span className="text-sm sm:text-base font-black text-[#1e293b] uppercase truncate">
-                {myPokeName}
-              </span>
-              <div className="flex items-center gap-1">
-                <span className="text-xs font-black text-[#3b82f6]">♂</span>
-                <span className="text-xs font-black text-[#334155]">Lv.50</span>
-              </div>
-            </div>
-
-            {/* HP Bar */}
-            <div className="flex items-center gap-1.5 bg-[#475569] p-1 rounded-md border border-[#1e293b]">
-              <span className="text-[10px] font-black bg-[#f59e0b] text-[#3e1d08] px-1 rounded font-mono">
-                HP
-              </span>
-              <div className="flex-1 bg-[#1e293b] h-3.5 rounded-sm p-0.5 overflow-hidden">
-                <div
-                  className={`h-full transition-all duration-500 rounded-xs ${getHpBarColor(myHpPct)}`}
-                  style={{ width: `${myHpPct}%` }}
-                />
-              </div>
-            </div>
-
-            {/* Exact HP Numeric (e.g. 83 / 83) */}
-            <div className="flex justify-between items-center text-xs font-black text-[#1e293b] mt-1 font-mono">
-              <span className="text-[10px] font-bold text-[#64748b]">{myUser?.gameTag || "YOU"}</span>
-              <span>{myHp} / {myMaxHp}</span>
-            </div>
-
-            {/* Blue EXP Bar */}
-            <div className="w-full bg-[#1e293b] h-1.5 rounded-full overflow-hidden mt-1 border border-[#94a3b8]">
-              <div className="bg-[#3b82f6] h-full w-[70%]" />
-            </div>
-          </div>
-        </div>
-
-      </div>
-
-      {/* ============================================================== */}
-      {/* BOTTOM ACTION CONSOLE: DIRECT ATTACKS ONLY (Turn-by-Turn)      */}
-      {/* ============================================================== */}
-      <footer className="w-full bg-[#262626]/95 border-t-4 border-[#171717] p-2.5 sm:p-3 shadow-[0_-4px_10px_rgba(0,0,0,0.5)]">
-        <div className="max-w-4xl mx-auto flex flex-col sm:flex-row gap-3 min-h-[135px]">
-
-          {/* Left Frame: Dialogue / Battle Narrative */}
-          <div className="flex-1 bg-[#f8fafc] border-4 border-[#334155] rounded-2xl p-3 sm:p-4 flex flex-col justify-between shadow-[inset_0_2px_4px_rgba(0,0,0,0.2)]">
-            <div className="space-y-1">
-              <span className="text-sm sm:text-base font-black text-[#0f172a] uppercase tracking-wide block">
-                {battleState.status === "FINISHED"
-                  ? isWinner
-                    ? `VICTORY! Enemy ${oppPokeName} fainted! You won ${pot} coins!`
-                    : `DEFEAT! Your ${myPokeName} fainted! You lost ${coinBet} coins!`
-                  : isMyTurn
-                    ? dialogueText || `What will ${myPokeName} do? (YOUR TURN)`
-                    : `Waiting for ${oppUser?.gameTag || "Opponent"} to attack...`}
-              </span>
-            </div>
-
-            <div className="flex justify-between items-center text-[10px] font-bold text-[#64748b] border-t border-[#cbd5e1] pt-1.5 mt-1">
-              <span className={isMyTurn ? "text-[#16a34a] font-black" : "text-[#d97706] font-black"}>
-                {isMyTurn ? "YOUR TURN TO STRIKE" : "OPPONENT'S ACTION PHASE"}
-              </span>
-              <span className="font-mono uppercase">
-                TURN: {isMyTurn ? "YOU" : oppUser?.gameTag || "OPPONENT"}
-              </span>
+              <PokemonSprite
+                pokemonId={myPokedexNum}
+                name={myPokeName}
+                view="back"
+                animated={true}
+                size={185}
+                className="drop-shadow-[0_18px_16px_rgba(0,0,0,0.8)]"
+              />
             </div>
           </div>
 
-          {/* Right Frame: ONLY ATTACKS in 2x2 Grid (Turn-by-Turn) */}
-          <div className="w-full sm:w-[350px] bg-[#334155] border-4 border-[#1e293b] rounded-2xl p-2 flex items-center justify-center">
-            {battleState.status === "FINISHED" ? (
-              /* Battle Ended */
-              <div className="w-full flex flex-col gap-2">
-                <Link href="/dashboard" className="w-full block">
-                  <button className="w-full py-3 bg-[#22c55e] hover:bg-[#16a34a] text-white font-black text-sm uppercase rounded-xl border-2 border-[#14532d] shadow-[0_4px_0_#052e16] cursor-pointer">
+          {/* ----------------- 4 RETRO PIXEL ATTACK BUTTONS (Beside Player) ----------------- */}
+          <div className="w-full sm:w-[420px] max-w-full">
+            {isFinished ? (
+              /* Victory / Defeat Pixel Banner */
+              <div className="bg-[#1e293b] border-[4px] border-black p-4 sm:p-5 shadow-[6px_6px_0_#000] text-center space-y-3">
+                <div className={`text-base sm:text-lg font-black uppercase tracking-wider ${isWinner ? "text-[#4ade80]" : "text-[#f87171]"}`}>
+                  {isWinner ? "VICTORY! ENEMY FAINTED" : "DEFEAT! YOUR POKÉMON FAINTED"}
+                </div>
+                <div className="text-xs font-bold text-[#fef3c7]">
+                  {isWinner ? `You won ${pot} coins!` : `You lost ${coinBet} coins.`}
+                </div>
+                <Link href="/dashboard" className="inline-block pt-1">
+                  <button className="cursor-pointer px-6 py-2.5 bg-[#ffe272] hover:bg-[#facc15] text-black font-black text-xs uppercase border-[3px] border-black shadow-[3px_3px_0_#000] active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_#000]">
                     Return to Dashboard
                   </button>
                 </Link>
               </div>
             ) : (
-              /* Direct 4 Attacks Grid */
-              <div className="w-full grid grid-cols-2 gap-2">
-                {myMoves.map((m, idx) => (
-                  <button
-                    key={m.name + idx}
-                    type="button"
-                    disabled={!isMyTurn}
-                    onClick={() => handleAttack(m)}
-                    className={`
-                      p-2 rounded-xl border-2 text-left flex flex-col justify-between transition-all select-none
-                      ${!isMyTurn
-                        ? "bg-[#475569] border-[#334155] opacity-50 cursor-not-allowed text-[#94a3b8]"
-                        : "bg-[#f8fafc] hover:bg-[#ffe272] border-[#1e293b] shadow-[0_3px_0_#0f172a] active:translate-y-0.5 active:shadow-none cursor-pointer hover:scale-102"
-                      }
-                    `}
-                  >
-                    <div className="flex items-center justify-between w-full">
-                      <span className="text-xs font-black text-[#0f172a] uppercase truncate">
-                        {m.name}
-                      </span>
-                    </div>
+              /* 2x2 Pixel Attack Move Buttons */
+              <div className="bg-black/60 p-2 border-[3px] border-black shadow-[4px_4px_0_#000]">
+                <div className="grid grid-cols-2 gap-2">
+                  {myMoves.map((m, idx) => {
+                    const noPP = (m.current_pp ?? 1) <= 0;
+                    const isSelected = selectedMoveName === m.name || myUser?.selectedMove?.name === m.name;
 
-                    <div className="flex items-center justify-between text-[9px] font-bold mt-1 w-full">
-                      <span className={`px-1.5 py-0.2 rounded uppercase font-black ${getTypeColor(m.type)}`}>
-                        {m.type || "NORMAL"}
-                      </span>
-                      <span className="text-[#64748b] font-mono">
-                        PWR {m.damage || 40}
-                      </span>
-                    </div>
+                    return (
+                      <button
+                        key={m.name + idx}
+                        type="button"
+                        disabled={isLockedIn || myReady || noPP}
+                        onClick={() => handleSelectMove(m)}
+                        className={`
+                          cursor-pointer p-2.5 border-[3px] text-left flex flex-col justify-between transition-all select-none
+                          ${noPP
+                            ? "bg-[#64748b] border-black text-gray-400 opacity-60 cursor-not-allowed shadow-none"
+                            : isSelected
+                              ? "bg-[#fde047] border-black text-black shadow-[1px_1px_0_#000] translate-x-0.5 translate-y-0.5"
+                              : myReady
+                                ? "bg-gray-200 border-gray-400 text-gray-500 opacity-60 cursor-not-allowed shadow-none"
+                                : "bg-[#f8fafc] hover:bg-[#fef08a] border-black text-black shadow-[3px_3px_0_#000] active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_#000]"
+                          }
+                        `}
+                      >
+                        <div className="flex items-center justify-between w-full">
+                          <span className="text-xs font-black uppercase truncate">
+                            {m.name}
+                          </span>
+                          {m.priority && m.priority > 0 ? (
+                            <span className="px-1 py-0.2 bg-amber-400 text-black text-[8px] font-black border border-black">
+                              +{m.priority}
+                            </span>
+                          ) : null}
+                        </div>
 
-                    <div className="flex justify-end text-[8px] font-bold text-[#64748b] mt-0.5">
-                      PP {m.current_pp ?? m.pp ?? 20}/{m.pp ?? 20}
-                    </div>
-                  </button>
-                ))}
+                        <div className="flex items-center justify-between text-[9px] font-bold mt-1.5 w-full">
+                          <span className={`px-1 py-0.2 uppercase text-[8px] font-black border border-black ${getTypeBadgeStyle(m.type)}`}>
+                            {m.type || "NORMAL"}
+                          </span>
+                          <span className="font-mono text-gray-800 font-bold">
+                            PWR {m.damage || 40}
+                          </span>
+                        </div>
+
+                        <div className="flex justify-between items-center text-[8px] font-bold text-gray-700 mt-1">
+                          <span>ACC {m.accuracy}%</span>
+                          <span className={noPP ? "text-red-600 font-black" : ""}>
+                            PP {m.current_pp ?? m.pp}/{m.pp}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>
-
         </div>
-      </footer>
+
+      </div>
     </main>
   );
 }

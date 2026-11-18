@@ -120,12 +120,14 @@ export default function BattleDeckModal({
         body: JSON.stringify({ activeIds: selectedIds }),
       });
 
-      if (!res.ok) {
-        const json = await res.json();
-        throw new Error(json.error || "Failed to update battle deck");
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        const errorMsg =
+          json.error?.message ||
+          (typeof json.error === "string" ? json.error : "Failed to update battle deck");
+        throw new Error(errorMsg);
       }
 
-      const json = await res.json();
       const updatedActive = json.data?.activeTeam || json.activeTeam || [];
 
       onDeckUpdated(updatedActive);

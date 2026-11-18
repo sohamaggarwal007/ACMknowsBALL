@@ -20,6 +20,7 @@ export interface UserPokemonMove {
 	accuracy?: number;
 	category?: string;
 	type?: string;
+	priority?: number;
 }
 
 export interface UserPokemonRecord {
@@ -516,7 +517,8 @@ export async function getUserTeam(
 
 	// Fetch moves for these user_pokemon
 	const upIds = rows.map((r: any) => r.id);
-	const { data: movesData } = await supabase
+	let movesData: any[] | null = null;
+	const { data: pMoves, error: pErr } = await supabase
 		.from("user_pokemon_moves")
 		.select(`
 			user_pokemon_id,
@@ -530,11 +532,38 @@ export async function getUserTeam(
 				accuracy,
 				pp,
 				category,
-				type_id
+				type_id,
+				priority
 			)
 		`)
 		.in("user_pokemon_id", upIds)
 		.order("slot", { ascending: true });
+
+	if (!pErr && pMoves) {
+		movesData = pMoves;
+	} else {
+		// Safe fallback if priority column is not yet added in Supabase
+		const { data: fallbackMoves } = await supabase
+			.from("user_pokemon_moves")
+			.select(`
+				user_pokemon_id,
+				attack_id,
+				slot,
+				current_pp,
+				attacks:attacks (
+					id,
+					name,
+					damage,
+					accuracy,
+					pp,
+					category,
+					type_id
+				)
+			`)
+			.in("user_pokemon_id", upIds)
+			.order("slot", { ascending: true });
+		movesData = fallbackMoves;
+	}
 
 	const movesByUpId: Record<string, any[]> = {};
 	for (const m of movesData || []) {
@@ -566,6 +595,7 @@ export async function getUserTeam(
 			accuracy: m.attacks?.accuracy ?? 100,
 			category: m.attacks?.category ?? "physical",
 			type: m.attacks?.type_id ? typeMap.get(Number(m.attacks.type_id)) || "normal" : "normal",
+			priority: Number(m.attacks?.priority ?? 0),
 		}));
 
 		return {
@@ -655,7 +685,8 @@ export async function getUserDeck(
 
 	// Fetch moves for these user_pokemon
 	const upIds = rows.map((r: any) => r.id);
-	const { data: movesData } = await supabase
+	let movesData: any[] | null = null;
+	const { data: pMoves, error: pErr } = await supabase
 		.from("user_pokemon_moves")
 		.select(`
 			user_pokemon_id,
@@ -669,11 +700,38 @@ export async function getUserDeck(
 				accuracy,
 				pp,
 				category,
-				type_id
+				type_id,
+				priority
 			)
 		`)
 		.in("user_pokemon_id", upIds)
 		.order("slot", { ascending: true });
+
+	if (!pErr && pMoves) {
+		movesData = pMoves;
+	} else {
+		// Fallback without priority column if user hasn't added it yet
+		const { data: fallbackMoves } = await supabase
+			.from("user_pokemon_moves")
+			.select(`
+				user_pokemon_id,
+				attack_id,
+				slot,
+				current_pp,
+				attacks:attacks (
+					id,
+					name,
+					damage,
+					accuracy,
+					pp,
+					category,
+					type_id
+				)
+			`)
+			.in("user_pokemon_id", upIds)
+			.order("slot", { ascending: true });
+		movesData = fallbackMoves;
+	}
 
 	const movesByUpId: Record<string, any[]> = {};
 	for (const m of movesData || []) {
@@ -705,6 +763,7 @@ export async function getUserDeck(
 			accuracy: m.attacks?.accuracy ?? 100,
 			category: m.attacks?.category ?? "physical",
 			type: m.attacks?.type_id ? typeMap.get(Number(m.attacks.type_id)) || "normal" : "normal",
+			priority: Number(m.attacks?.priority ?? 0),
 		}));
 
 		return {
@@ -749,21 +808,21 @@ export async function updateActiveDeck(
 		return { success: false, error: "You must choose exactly 3 active Pokémon for your battle deck." };
 	}
 
-	// 1. Try secure atomic SECURITY DEFINER RPC first
-	const { data: rpcData, error: rpcError } = await supabase.rpc(
-		"update_battle_deck",
-		{ p_active_ids: activePokemonIds }
-	);
+	// 1. Try secure atomic SECURITY DEFINER RPC first if user session client is available
+	try {
+		const { data: rpcData, error: rpcError } = await supabase.rpc(
+			"update_battle_deck",
+			{ p_active_ids: activePokemonIds }
+		);
 
-	if (!rpcError && rpcData?.success) {
-		return { success: true };
+		if (!rpcError && rpcData?.success) {
+			return { success: true };
+		}
+	} catch {
+		// Fall through to direct database update
 	}
 
-	if (rpcError && rpcError.message && !rpcError.message.includes("function") && !rpcError.message.includes("schema cache")) {
-		return { success: false, error: rpcError.message };
-	}
-
-	// 1. Reset all Pokémon for this user to is_active = false
+	// 2. Reset all Pokémon for this user to is_active = false
 	const { error: resetError } = await supabase
 		.from("user_pokemon")
 		.update({ is_active: false })
@@ -773,7 +832,7 @@ export async function updateActiveDeck(
 		return { success: false, error: resetError.message };
 	}
 
-	// 2. Set the 3 selected Pokémon to is_active = true
+	// 3. Set the 3 selected Pokémon to is_active = true
 	const { error: setActiveError } = await supabase
 		.from("user_pokemon")
 		.update({ is_active: true })
@@ -795,21 +854,21 @@ export async function releasePokemonFromDeck(
 	userId: string,
 	userPokemonId: string,
 ): Promise<{ success: boolean; error?: string; remainingCount?: number }> {
-	// 1. Try secure atomic SECURITY DEFINER RPC first
-	const { data: rpcData, error: rpcError } = await supabase.rpc(
-		"release_deck_pokemon",
-		{ p_user_pokemon_id: userPokemonId }
-	);
+	// 1. Try secure atomic SECURITY DEFINER RPC first if possible
+	try {
+		const { data: rpcData, error: rpcError } = await supabase.rpc(
+			"release_deck_pokemon",
+			{ p_user_pokemon_id: userPokemonId }
+		);
 
-	if (!rpcError && rpcData?.success) {
-		return {
-			success: true,
-			remainingCount: rpcData.remaining_deck_count,
-		};
-	}
-
-	if (rpcError && rpcError.message && !rpcError.message.includes("function") && !rpcError.message.includes("schema cache")) {
-		return { success: false, error: rpcError.message };
+		if (!rpcError && rpcData?.success) {
+			return {
+				success: true,
+				remainingCount: rpcData.remaining_deck_count,
+			};
+		}
+	} catch {
+		// Fall through to direct database update
 	}
 
 	const { data: deck, error: deckError } = await supabase

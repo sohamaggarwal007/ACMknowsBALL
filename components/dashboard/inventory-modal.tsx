@@ -165,6 +165,7 @@ export interface UserOwnedItem {
   id: string;
   user_id?: string;
   item_id: string;
+  name?: string;
   quantity: number;
   item?: {
     id: string;
@@ -604,7 +605,7 @@ export default function InventoryModal({
   const handleUseItemOnPokemon = async (targetUserPokemonId: string) => {
     if (!usingItem) return;
     const targetItemId = "item_id" in usingItem ? usingItem.item_id : usingItem.id;
-    const itemName = "item" in usingItem && usingItem.item ? usingItem.item.name : usingItem.name;
+    const itemName = ("item" in usingItem && usingItem.item?.name) || ("name" in usingItem ? (usingItem.name as string) : "Item");
 
     try {
       const res = await fetch("/api/inventory", {
@@ -1240,7 +1241,7 @@ export default function InventoryModal({
         <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
           <div className="relative w-full max-w-md bg-[#542d13] border-[3px] border-[#291204] rounded-3xl p-5 shadow-[0_12px_28px_rgba(0,0,0,0.9)] text-center">
             <h3 className="font-press-start text-sm text-[#ffe272] uppercase mb-1">
-              USE {"item" in usingItem && usingItem.item ? usingItem.item.name : usingItem.name}
+              USE {("item" in usingItem && usingItem.item?.name) || ("name" in usingItem ? (usingItem.name as string) : "ITEM")}
             </h3>
             <p className="text-xs text-[#e8d5b5] mb-4">
               Select a partner Pokémon to apply this effect:
