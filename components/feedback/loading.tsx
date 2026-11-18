@@ -23,9 +23,29 @@ export default function Loading({
     video.defaultMuted = true;
     video.playsInline = true;
 
-    video.play().catch((err) => {
-      console.warn("Video autoplay failed, browser will retry on interaction:", err);
-    });
+    // Gracefully handle browser autoplay policies
+    const playPromise = video.play();
+    if (playPromise !== undefined) {
+      playPromise.catch(() => {
+        // Autoplay policy prevented playback without prior user interaction.
+        // Fall back cleanly to the pixel GIF without console spam.
+        setVideoError(true);
+      });
+    }
+
+    const tryPlayOnInteraction = () => {
+      if (video && video.paused) {
+        video.play().then(() => setVideoError(false)).catch(() => {});
+      }
+    };
+
+    window.addEventListener("pointerdown", tryPlayOnInteraction, { once: true });
+    window.addEventListener("keydown", tryPlayOnInteraction, { once: true });
+
+    return () => {
+      window.removeEventListener("pointerdown", tryPlayOnInteraction);
+      window.removeEventListener("keydown", tryPlayOnInteraction);
+    };
   }, []);
 
   const showFallback = !videoSrc || videoError;

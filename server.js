@@ -1,3 +1,6 @@
+import dotenv from "dotenv";
+dotenv.config();
+
 import { createServer } from "http";
 import { parse } from "url";
 import next from "next";
@@ -19,6 +22,7 @@ const port = parseInt(process.env.PORT || "3000", 10);
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseKey =
   process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.SECRET_KEY ||
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
 
@@ -90,6 +94,20 @@ app.prepare().then(() => {
     };
   }
 
+  // Helper to extract the match bet safely from roomId or state (defaulting to 10, never 25)
+  function getMatchBet(roomId, state) {
+    const roomMatch = String(roomId || "").match(/battle_(\d+)_/);
+    if (roomMatch && roomMatch[1]) {
+      const num = parseInt(roomMatch[1], 10);
+      if (!isNaN(num) && num > 0) return num;
+    }
+    const stateBet = Number(state?.coin_bet ?? state?.betAmount);
+    if (!isNaN(stateBet) && stateBet > 0) {
+      return stateBet;
+    }
+    return 10;
+  }
+
   // Clear round timer for a room
   function clearRoundTimer(roomId) {
     if (roomTimers.has(roomId)) {
@@ -98,51 +116,68 @@ app.prepare().then(() => {
     }
   }
 
-  // Settle battle coins at end of battle
-  const settleBattleCoins = async (winnerId, loserId, coinBet, potWon) => {
-    if (!supabase || !winnerId || !loserId) return;
+  // Settle battle coins and leaderboard score at end of battle
+  const settleBattleCoins = async (winnerId, loserId, coinBet) => {
+    if (!supabase || !winnerId || !loserId) {
+      console.warn("[Battle Settle] Missing supabase client or player ids:", { winnerId, loserId });
+      return;
+    }
     try {
-      const { error: rpcErr } = await supabase.rpc("settle_battle_result", {
-        p_winner_id: winnerId,
-        p_loser_id: loserId,
-        p_coin_bet: coinBet,
-      });
+      const bet = Number(coinBet) > 0 ? Number(coinBet) : 10;
 
-      if (rpcErr) {
-        const { data: loserUser } = await supabase
+      // 1. Deduct bet from loser
+      const { data: loserUser, error: loserFetchErr } = await supabase
+        .from("users")
+        .select("coins")
+        .eq("id", loserId)
+        .maybeSingle();
+
+      if (loserUser) {
+        const newLoserCoins = Math.max(0, Number(loserUser.coins ?? 0) - bet);
+        const { error: loserUpdateErr } = await supabase
           .from("users")
-          .select("coins")
-          .eq("id", loserId)
-          .maybeSingle();
+          .update({
+            coins: newLoserCoins,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", loserId);
 
-        if (loserUser) {
-          await supabase
-            .from("users")
-            .update({
-              coins: Math.max(0, (loserUser.coins || 0) - coinBet),
-              updated_at: new Date().toISOString(),
-            })
-            .eq("id", loserId);
+        if (loserUpdateErr) {
+          console.error("[Battle Settle] Loser coin deduction error:", loserUpdateErr);
+        } else {
+          console.log(`[Battle Settle] Loser ${loserId} coins: ${loserUser.coins} -> ${newLoserCoins} (-${bet})`);
         }
-
-        const { data: winnerUser } = await supabase
-          .from("users")
-          .select("coins, score")
-          .eq("id", winnerId)
-          .maybeSingle();
-
-        if (winnerUser) {
-          await supabase
-            .from("users")
-            .update({
-              coins: (winnerUser.coins || 0) + potWon,
-              score: (winnerUser.score || 0) + 25,
-              updated_at: new Date().toISOString(),
-            })
-            .eq("id", winnerId);
-        }
+      } else if (loserFetchErr) {
+        console.error("[Battle Settle] Error fetching loser:", loserFetchErr);
       }
-      console.log(`[Battle Settle] Transferred coins: Winner ${winnerId} (+${potWon}), Loser ${loserId} (-${coinBet})`);
+
+      // 2. Award exact bet and +bet score to winner
+      const { data: winnerUser, error: winnerFetchErr } = await supabase
+        .from("users")
+        .select("coins, score")
+        .eq("id", winnerId)
+        .maybeSingle();
+
+      if (winnerUser) {
+        const newWinnerCoins = Number(winnerUser.coins ?? 0) + bet;
+        const newScore = Number(winnerUser.score ?? 0) + bet;
+        const { error: winnerUpdateErr } = await supabase
+          .from("users")
+          .update({
+            coins: newWinnerCoins,
+            score: newScore,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", winnerId);
+
+        if (winnerUpdateErr) {
+          console.error("[Battle Settle] Winner coins/score update error:", winnerUpdateErr);
+        } else {
+          console.log(`[Battle Settle] Winner ${winnerId} coins: ${winnerUser.coins} -> ${newWinnerCoins} (+${bet}), score: ${winnerUser.score} -> ${newScore} (+${bet})`);
+        }
+      } else if (winnerFetchErr) {
+        console.error("[Battle Settle] Error fetching winner:", winnerFetchErr);
+      }
     } catch (settleErr) {
       console.error("[Battle Coin Settlement Error]:", settleErr);
     }
@@ -177,10 +212,12 @@ app.prepare().then(() => {
       clearRoundTimer(roomId);
       const winnerId = updatedState.winner;
       const loserId = updatedState.loser;
-      const coinBet = Number(updatedState.coin_bet || updatedState.betAmount || 25);
-      const potWon = Number(updatedState.pot || coinBet * 2);
+      const coinBet = getMatchBet(roomId, updatedState);
+      updatedState.coin_bet = coinBet;
+      updatedState.betAmount = coinBet;
+      updatedState.pot = coinBet * 2;
       try {
-        await settleBattleCoins(winnerId, loserId, coinBet, potWon);
+        await settleBattleCoins(winnerId, loserId, coinBet);
       } catch (settleErr) {
         console.error("[Coin Settle Error]:", settleErr);
       }

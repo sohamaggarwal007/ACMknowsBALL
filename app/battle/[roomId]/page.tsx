@@ -86,6 +86,9 @@ export default function BattleArenaPage() {
   // 20s Attack Timer
   const [timeLeft, setTimeLeft] = useState<number>(20);
 
+  // Auto-redirect countdown when battle is finished
+  const [returnCountdown, setReturnCountdown] = useState<number>(5);
+
   // Animations & Floating damage popups
   const [attackingSide, setAttackingSide] = useState<"player" | "opponent" | null>(null);
   const [hitSide, setHitSide] = useState<"player" | "opponent" | null>(null);
@@ -97,9 +100,26 @@ export default function BattleArenaPage() {
   const prevMyHpRef = useRef<number | null>(null);
   const prevOppHpRef = useRef<number | null>(null);
 
+  const handleReturnToDashboard = () => {
+    disconnectSocket();
+    window.location.href = "/dashboard";
+  };
+
   // 1. Fetch current user and initial match state
   useEffect(() => {
     let isCancelled = false;
+
+    // Timeout fallback if match never loads to prevent infinite spinning
+    const loadTimeout = setTimeout(() => {
+      if (!isCancelled) {
+        setBattleState((curr) => {
+          if (!curr) {
+            setError("Battle session expired or arena not found. Please return to dashboard.");
+          }
+          return curr;
+        });
+      }
+    }, 7000);
 
     async function init() {
       try {
@@ -155,8 +175,28 @@ export default function BattleArenaPage() {
     init();
     return () => {
       isCancelled = true;
+      clearTimeout(loadTimeout);
     };
   }, [roomId]);
+
+  // 2. Auto-redirect countdown to Dashboard when battle finishes
+  const isFinished = battleState?.status === "FINISHED";
+  useEffect(() => {
+    if (!isFinished) return;
+
+    const timer = setInterval(() => {
+      setReturnCountdown((prev) => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          handleReturnToDashboard();
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [isFinished]);
 
   // 2. Real-time 20-second Round Timer Synchronizer
   useEffect(() => {
@@ -313,7 +353,7 @@ export default function BattleArenaPage() {
 
   const handleForfeit = () => {
     if (confirm("Are you sure you want to forfeit this battle?")) {
-      router.push("/dashboard");
+      handleReturnToDashboard();
     }
   };
 
@@ -324,11 +364,13 @@ export default function BattleArenaPage() {
           <h1 className="text-xl font-black text-[#ef4444] uppercase">Arena Error</h1>
           <p className="text-sm text-[#fef3c7]/80">{error}</p>
           <div className="flex justify-center pt-2">
-            <Link href="/dashboard">
-              <button className="px-5 py-2.5 bg-[#f59e0b] hover:bg-[#d97706] text-[#3e1d08] font-black rounded-xl border-2 border-[#3e1d08] shadow-[0_4px_0_#2b1203] uppercase cursor-pointer">
-                Return to Dashboard
-              </button>
-            </Link>
+            <button
+              type="button"
+              onClick={handleReturnToDashboard}
+              className="px-5 py-2.5 bg-[#f59e0b] hover:bg-[#d97706] text-[#3e1d08] font-black rounded-xl border-2 border-[#3e1d08] shadow-[0_4px_0_#2b1203] uppercase cursor-pointer"
+            >
+              Return to Dashboard
+            </button>
           </div>
         </div>
       </main>
@@ -361,7 +403,6 @@ export default function BattleArenaPage() {
   const oppUser = isPlayer1 ? p2 : p1;
 
   const isWinner = battleState.status === "FINISHED" && (battleState.winner === currentUserId || battleState.winner === myUser?.id);
-  const isFinished = battleState.status === "FINISHED";
 
   // Pokemon Stats & Info
   const myPoke = myUser?.poke || myUser?.pokemon || {};
@@ -421,7 +462,10 @@ export default function BattleArenaPage() {
           { name: "SWIFT", damage: 60, accuracy: 100, priority: 0, pp: 20, current_pp: 20, type: "normal", category: "special" },
         ];
 
-  const coinBet = battleState.coin_bet || battleState.betAmount || 25;
+  // Extract coin bet accurately from battleState or roomId (never default to 25)
+  const roomBetMatch = String(roomId || "").match(/battle_(\d+)_/);
+  const roomBet = roomBetMatch ? parseInt(roomBetMatch[1], 10) : null;
+  const coinBet = Number(battleState.coin_bet ?? battleState.betAmount ?? roomBet ?? 10);
   const pot = battleState.pot || coinBet * 2;
   const roundNum = battleState.round || 1;
 
@@ -511,7 +555,7 @@ export default function BattleArenaPage() {
         {/* Center Round & 20s Countdown Timer */}
         <div className="flex items-center gap-2 sm:gap-3 bg-black/85 border-[3px] border-[#ffe272] px-3.5 py-1.5 shadow-[3px_3px_0_#000]">
           <span className="text-xs font-black text-[#ffe272] uppercase tracking-wider">
-            ROUND {roundNum} • POT: {pot}
+            ROUND {roundNum} • BET: {coinBet} COINS
           </span>
           <span className="text-gray-500 font-bold">|</span>
           <span
@@ -572,7 +616,7 @@ export default function BattleArenaPage() {
 
           {/* Opponent Pokémon Standing on Top-Right Dark Grass */}
           <div
-            className={`relative flex flex-col items-center mr-6 sm:mr-20 transition-all ${
+            className={`relative flex flex-col items-center mt-10 sm:mt-16 mr-8 sm:mr-24 transition-all ${
               attackingSide === "opponent" ? "anim-opp-lunge" : ""
             } ${hitSide === "opponent" ? "anim-hit-shake" : ""}`}
           >
@@ -588,9 +632,11 @@ export default function BattleArenaPage() {
               name={oppPokeName}
               view="front"
               animated={true}
-              size={150}
-              className="drop-shadow-[0_16px_14px_rgba(0,0,0,0.7)]"
+              size={145}
+              className="drop-shadow-[0_8px_6px_rgba(0,0,0,0.6)]"
             />
+            {/* Ground shadow ellipse firmly planting opponent on dark grass */}
+            <div className="w-24 sm:w-28 h-4 bg-black/45 rounded-full blur-[2px] -mt-2.5 pointer-events-none" />
           </div>
         </div>
 
@@ -628,7 +674,7 @@ export default function BattleArenaPage() {
 
             {/* Player Sprite (Back View) */}
             <div
-              className={`relative flex flex-col items-center ml-4 sm:ml-12 transition-all ${
+              className={`relative flex flex-col items-center ml-4 sm:ml-12 mb-2 transition-all ${
                 attackingSide === "player" ? "anim-player-lunge" : ""
               } ${hitSide === "player" ? "anim-hit-shake" : ""}`}
             >
@@ -645,8 +691,10 @@ export default function BattleArenaPage() {
                 view="back"
                 animated={true}
                 size={185}
-                className="drop-shadow-[0_18px_16px_rgba(0,0,0,0.8)]"
+                className="drop-shadow-[0_12px_10px_rgba(0,0,0,0.7)]"
               />
+              {/* Ground shadow ellipse beneath player */}
+              <div className="w-28 sm:w-32 h-5 bg-black/50 rounded-full blur-[2px] -mt-3 pointer-events-none" />
             </div>
           </div>
 
@@ -659,13 +707,17 @@ export default function BattleArenaPage() {
                   {isWinner ? "VICTORY! ENEMY FAINTED" : "DEFEAT! YOUR POKÉMON FAINTED"}
                 </div>
                 <div className="text-xs font-bold text-[#fef3c7]">
-                  {isWinner ? `You won ${pot} coins!` : `You lost ${coinBet} coins.`}
+                  {isWinner ? `You won ${coinBet} coins!` : `You lost ${coinBet} coins.`}
                 </div>
-                <Link href="/dashboard" className="inline-block pt-1">
-                  <button className="cursor-pointer px-6 py-2.5 bg-[#ffe272] hover:bg-[#facc15] text-black font-black text-xs uppercase border-[3px] border-black shadow-[3px_3px_0_#000] active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_#000]">
-                    Return to Dashboard
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={handleReturnToDashboard}
+                    className="cursor-pointer px-6 py-2.5 bg-[#ffe272] hover:bg-[#facc15] text-black font-black text-xs uppercase border-[3px] border-black shadow-[3px_3px_0_#000] active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_#000]"
+                  >
+                    Return to Dashboard ({returnCountdown}s)
                   </button>
-                </Link>
+                </div>
               </div>
             ) : (
               /* 2x2 Pixel Attack Move Buttons */

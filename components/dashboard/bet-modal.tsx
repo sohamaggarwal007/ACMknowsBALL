@@ -74,8 +74,12 @@ export default function BetModal({
       setMatchFoundData({ roomId: data.roomId, betAmount: data.betAmount });
       setStatusMessage("Match Found! Entering Arena...");
 
-      // Redirect after brief victory transition
+      // Redirect after brief transition and ensure modal is closed
       setTimeout(() => {
+        onClose();
+        setIsSearching(false);
+        setMatchFoundData(null);
+        setStatusMessage("");
         router.push(`/battle/${data.roomId}`);
       }, 1200);
     }
@@ -95,7 +99,17 @@ export default function BetModal({
       socket.off("queue_error", handleQueueError);
       disconnectSocket();
     };
-  }, [isOpen, router]);
+  }, [isOpen, router, onClose]);
+
+  // Clean reset when modal closes
+  useEffect(() => {
+    if (!isOpen) {
+      setIsSearching(false);
+      setMatchFoundData(null);
+      setStatusMessage("");
+      setErrorMessage(null);
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 

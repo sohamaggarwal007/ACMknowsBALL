@@ -99,7 +99,14 @@ export default function LandingScreen() {
   }, [router]);
 
   useEffect(() => {
+    setIsBetModalOpen(false);
     checkUserStatus();
+
+    const onFocus = () => {
+      checkUserStatus();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
   }, [checkUserStatus]);
 
   // Fetch leaderboard from Supabase
