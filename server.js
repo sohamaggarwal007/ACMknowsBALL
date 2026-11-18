@@ -55,6 +55,24 @@ app.prepare().then(() => {
   // Track socket metadata and active round countdown timers
   const socketUserData = new Map();
   const roomTimers = new Map();
+  const roomLocks = new Map();
+
+  function withRoomLock(roomId, fn) {
+    const prev = roomLocks.get(roomId) || Promise.resolve();
+    const next = (async () => {
+      try {
+        await prev;
+      } catch {}
+      return fn();
+    })();
+    roomLocks.set(roomId, next);
+    next.finally(() => {
+      if (roomLocks.get(roomId) === next) {
+        roomLocks.delete(roomId);
+      }
+    });
+    return next;
+  }
 
   // Helper to normalize player moves to an array
   function getPlayerMovesArray(player) {
@@ -187,6 +205,7 @@ app.prepare().then(() => {
   async function executeRoundResolution(roomId, battleState) {
     clearRoundTimer(roomId);
     battleState.phase = "RESOLVING";
+    io.to(roomId).emit("battle_state", battleState);
 
     let updatedState;
     try {
@@ -222,8 +241,8 @@ app.prepare().then(() => {
         console.error("[Coin Settle Error]:", settleErr);
       }
     } else {
-      // Schedule 20-second timer for the next round
-      updatedState.turnDeadline = Date.now() + ROUND_TIME_LIMIT_MS;
+      // Schedule 20-second timer for the next round (with extra buffer for client animation)
+      updatedState.turnDeadline = Date.now() + ROUND_TIME_LIMIT_MS + 2500;
       scheduleRoundTimer(roomId);
     }
 
@@ -236,34 +255,36 @@ app.prepare().then(() => {
     clearRoundTimer(roomId);
 
     const timer = setTimeout(async () => {
-      try {
-        console.log(`[Timer Expired] Room ${roomId} round timed out. Auto-selecting moves for idle player(s).`);
-        const battleState = await getBattleState(roomId);
-        if (!battleState || battleState.status !== "ACTIVE") return;
+      withRoomLock(roomId, async () => {
+        try {
+          console.log(`[Timer Expired] Room ${roomId} round timed out. Auto-selecting moves for idle player(s).`);
+          const battleState = await getBattleState(roomId);
+          if (!battleState || battleState.status !== "ACTIVE") return;
 
-        const p1 = battleState.user1 || battleState.player1;
-        const p2 = battleState.user2 || battleState.player2;
-        if (!p1 || !p2) return;
+          const p1 = battleState.user1 || battleState.player1;
+          const p2 = battleState.user2 || battleState.player2;
+          if (!p1 || !p2) return;
 
-        if (!p1.ready || !p1.selectedMove) {
-          p1.selectedMove = getDefaultMoveForPlayer(p1);
-          p1.ready = true;
+          if (!p1.ready || !p1.selectedMove) {
+            p1.selectedMove = getDefaultMoveForPlayer(p1);
+            p1.ready = true;
+          }
+
+          if (!p2.ready || !p2.selectedMove) {
+            p2.selectedMove = getDefaultMoveForPlayer(p2);
+            p2.ready = true;
+          }
+
+          battleState.user1 = p1;
+          battleState.user2 = p2;
+          battleState.player1 = p1;
+          battleState.player2 = p2;
+
+          await executeRoundResolution(roomId, battleState);
+        } catch (err) {
+          console.error("[Auto-Round Timer Error]:", err);
         }
-
-        if (!p2.ready || !p2.selectedMove) {
-          p2.selectedMove = getDefaultMoveForPlayer(p2);
-          p2.ready = true;
-        }
-
-        battleState.user1 = p1;
-        battleState.user2 = p2;
-        battleState.player1 = p1;
-        battleState.player2 = p2;
-
-        await executeRoundResolution(roomId, battleState);
-      } catch (err) {
-        console.error("[Auto-Round Timer Error]:", err);
-      }
+      });
     }, ROUND_TIME_LIMIT_MS);
 
     roomTimers.set(roomId, timer);
@@ -392,73 +413,76 @@ app.prepare().then(() => {
 
     // Simultaneous PvP Move Selection (Section 1 of pokemon_pvp_attack_logic.md)
     const handleMoveSelection = async ({ roomId, userId, move, moveName, attackId }) => {
-      try {
-        const battleState = await getBattleState(roomId);
-        if (!battleState || battleState.status !== "ACTIVE") return;
+      if (!roomId) return;
+      return withRoomLock(roomId, async () => {
+        try {
+          const battleState = await getBattleState(roomId);
+          if (!battleState || battleState.status !== "ACTIVE") return;
 
-        const p1 = battleState.user1 || battleState.player1;
-        const p2 = battleState.user2 || battleState.player2;
-        if (!p1 || !p2) return;
+          const p1 = battleState.user1 || battleState.player1;
+          const p2 = battleState.user2 || battleState.player2;
+          if (!p1 || !p2) return;
 
-        const isU1 = (p1.userId || p1.id) === userId;
-        const isU2 = (p2.userId || p2.id) === userId;
-        if (!isU1 && !isU2) return;
+          const isU1 = (p1.userId || p1.id) === userId;
+          const isU2 = (p2.userId || p2.id) === userId;
+          if (!isU1 && !isU2) return;
 
-        const currentPlayer = isU1 ? p1 : p2;
-        const availableMoves = getPlayerMovesArray(currentPlayer);
+          const currentPlayer = isU1 ? p1 : p2;
+          const availableMoves = getPlayerMovesArray(currentPlayer);
 
-        let chosenMove = availableMoves.find(
-          (m) =>
-            (attackId && (m.attack_id === attackId || m.id === attackId)) ||
-            (move?.attack_id && (m.attack_id === move.attack_id || m.id === move.attack_id)) ||
-            (moveName && m.name?.toLowerCase() === moveName.toLowerCase()) ||
-            (move?.name && m.name?.toLowerCase() === move.name.toLowerCase())
-        );
+          let chosenMove = availableMoves.find(
+            (m) =>
+              (attackId && (m.attack_id === attackId || m.id === attackId)) ||
+              (move?.attack_id && (m.attack_id === move.attack_id || m.id === move.attack_id)) ||
+              (moveName && m.name?.toLowerCase() === moveName.toLowerCase()) ||
+              (move?.name && m.name?.toLowerCase() === move.name.toLowerCase())
+          );
 
-        if (!chosenMove && move) {
-          chosenMove = {
-            name: move.name || "Tackle",
-            damage: Number(move.damage || 40),
-            accuracy: Number(move.accuracy ?? 100),
-            priority: Number(move.priority || 0),
-            category: move.category || "physical",
-            type: move.type || "normal",
-            current_pp: Number(move.current_pp ?? move.pp ?? 30),
-            pp: Number(move.pp ?? 30),
-            attack_id: move.attack_id,
-          };
+          if (!chosenMove && move) {
+            chosenMove = {
+              name: move.name || "Tackle",
+              damage: Number(move.damage || 40),
+              accuracy: Number(move.accuracy ?? 100),
+              priority: Number(move.priority || 0),
+              category: move.category || "physical",
+              type: move.type || "normal",
+              current_pp: Number(move.current_pp ?? move.pp ?? 30),
+              pp: Number(move.pp ?? 30),
+              attack_id: move.attack_id,
+            };
+          }
+
+          if (!chosenMove) {
+            chosenMove = getDefaultMoveForPlayer(currentPlayer);
+          }
+
+          // Lock in current player's chosen move
+          currentPlayer.selectedMove = chosenMove;
+          currentPlayer.ready = true;
+
+          // Sync back to state
+          if (isU1) {
+            battleState.user1 = currentPlayer;
+            battleState.player1 = currentPlayer;
+          } else {
+            battleState.user2 = currentPlayer;
+            battleState.player2 = currentPlayer;
+          }
+
+          // Check if BOTH players have locked in their move
+          const bothReady = Boolean(battleState.user1?.ready && battleState.user2?.ready);
+
+          if (bothReady) {
+            await executeRoundResolution(roomId, battleState);
+          } else {
+            // One player is ready, save state and notify room
+            await saveBattleState(roomId, battleState);
+            io.to(roomId).emit("battle_state", battleState);
+          }
+        } catch (err) {
+          console.error("[Move Selection Error]:", err);
         }
-
-        if (!chosenMove) {
-          chosenMove = getDefaultMoveForPlayer(currentPlayer);
-        }
-
-        // Lock in current player's chosen move
-        currentPlayer.selectedMove = chosenMove;
-        currentPlayer.ready = true;
-
-        // Sync back to state
-        if (isU1) {
-          battleState.user1 = currentPlayer;
-          battleState.player1 = currentPlayer;
-        } else {
-          battleState.user2 = currentPlayer;
-          battleState.player2 = currentPlayer;
-        }
-
-        // Check if BOTH players have locked in their move
-        const bothReady = Boolean(battleState.user1?.ready && battleState.user2?.ready);
-
-        if (bothReady) {
-          await executeRoundResolution(roomId, battleState);
-        } else {
-          // One player is ready, save state and notify room
-          await saveBattleState(roomId, battleState);
-          io.to(roomId).emit("battle_state", battleState);
-        }
-      } catch (err) {
-        console.error("[Move Selection Error]:", err);
-      }
+      });
     };
 
     socket.on("select_move", handleMoveSelection);

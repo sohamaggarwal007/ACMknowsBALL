@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import PokemonSprite from "@/components/ui/pokemon-sprite";
 import { getSocket, connectSocket, disconnectSocket } from "@/lib/socket";
+import { calculateDamage } from "@/lib/battle";
 
 interface BattleMove {
   attack_id?: string;
@@ -97,6 +98,8 @@ export default function BattleArenaPage() {
   const [oppDamageText, setOppDamageText] = useState<{ text: string; color: string } | null>(null);
 
   const prevRoundRef = useRef<number>(1);
+  const lastProcessedRoundRef = useRef<number>(0);
+  const [isResolvingTurn, setIsResolvingTurn] = useState<boolean>(false);
   const prevMyHpRef = useRef<number | null>(null);
   const prevOppHpRef = useRef<number | null>(null);
 
@@ -233,67 +236,93 @@ export default function BattleArenaPage() {
       const myUser = isU1 ? p1 : p2;
       const oppUser = isU1 ? p2 : p1;
 
-      const currMyHp = Number(myUser?.hp ?? myUser?.poke?.rem_hel ?? 100);
-      const currOppHp = Number(oppUser?.hp ?? oppUser?.poke?.rem_hel ?? 100);
-
-      // Trigger floating damage indicators and animations from lastRoundEvents
-      if (state.lastRoundEvents && state.lastRoundEvents.first) {
-        const { first, second } = state.lastRoundEvents;
-
-        const triggerActionFeedback = (act: any, delay: number) => {
-          if (!act) return;
-          setTimeout(() => {
-            const isPlayerTarget = (act.targetId === currentUserId);
-            const isMiss = Boolean(act.missed);
-            const text = isMiss
-              ? "MISSED!"
-              : `-${act.damage} HP${act.effectivenessDesc === "super" ? "!" : ""}`;
-            const color = isMiss ? "text-red-400" : "text-[#fde047]";
-
-            if (isPlayerTarget) {
-              setPlayerDamageText({ text, color });
-              setHitSide("player");
-              setTimeout(() => {
-                setPlayerDamageText(null);
-                setHitSide(null);
-              }, 800);
-            } else {
-              setOppDamageText({ text, color });
-              setHitSide("opponent");
-              setTimeout(() => {
-                setOppDamageText(null);
-                setHitSide(null);
-              }, 800);
-            }
-          }, delay);
-        };
-
-        triggerActionFeedback(first, 100);
-        if (second) triggerActionFeedback(second, 900);
-      } else {
-        // Fallback hit shakes on HP drop
-        if (prevMyHpRef.current !== null && currMyHp < prevMyHpRef.current) {
-          setHitSide("player");
-          setTimeout(() => setHitSide(null), 550);
-        }
-        if (prevOppHpRef.current !== null && currOppHp < prevOppHpRef.current) {
-          setHitSide("opponent");
-          setTimeout(() => setHitSide(null), 550);
-        }
+      // Check if server is in resolving phase
+      if (state.phase === "RESOLVING") {
+        setIsResolvingTurn(true);
       }
 
-      prevMyHpRef.current = currMyHp;
-      prevOppHpRef.current = currOppHp;
+      // True Turn Order Animation Execution
+      const eventRound = Number(state.lastRoundEvents?.round || 0);
+      if (state.lastRoundEvents && state.lastRoundEvents.first && eventRound > lastProcessedRoundRef.current) {
+        lastProcessedRoundRef.current = eventRound;
+        setIsResolvingTurn(true);
 
-      // Handle round transitions: always unlock move selection on new round
-      const newRound = Number(state.round || 1);
-      if (newRound > prevRoundRef.current) {
-        prevRoundRef.current = newRound;
-        setIsLockedIn(false);
-        setSelectedMoveName(null);
-      } else if (!myUser?.ready || state.status === "FINISHED") {
-        setIsLockedIn(false);
-        setSelectedMoveName(null);
+        const { first, second } = state.lastRoundEvents;
+
+        // Step 1: First Attacker Acts
+        const isFirstPlayer = (first.actorId === currentUserId);
+        setAttackingSide(isFirstPlayer ? "player" : "opponent");
+        setActiveMoveName(first.moveName || "ATTACK");
+
+        setTimeout(() => {
+          setAttackingSide(null);
+          setActiveMoveName(null);
+          setHitSide(isFirstPlayer ? "opponent" : "player");
+
+          const text1 = first.missed
+            ? "MISSED!"
+            : `-${first.damage} HP${first.effectivenessDesc === "super" ? "!" : ""}`;
+          const color1 = first.missed ? "text-red-400" : "text-[#fde047]";
+
+          if (isFirstPlayer) {
+            setOppDamageText({ text: text1, color: color1 });
+          } else {
+            setPlayerDamageText({ text: text1, color: color1 });
+          }
+
+          setTimeout(() => {
+            setHitSide(null);
+            setOppDamageText(null);
+            setPlayerDamageText(null);
+          }, 600);
+        }, 450);
+
+        // Step 2: Second Attacker Acts (if alive and target did not faint)
+        if (second) {
+          setTimeout(() => {
+            const isSecondPlayer = (second.actorId === currentUserId);
+            setAttackingSide(isSecondPlayer ? "player" : "opponent");
+            setActiveMoveName(second.moveName || "ATTACK");
+
+            setTimeout(() => {
+              setAttackingSide(null);
+              setActiveMoveName(null);
+              setHitSide(isSecondPlayer ? "opponent" : "player");
+
+              const text2 = second.missed
+                ? "MISSED!"
+                : `-${second.damage} HP${second.effectivenessDesc === "super" ? "!" : ""}`;
+              const color2 = second.missed ? "text-red-400" : "text-[#fde047]";
+
+              if (isSecondPlayer) {
+                setOppDamageText({ text: text2, color: color2 });
+              } else {
+                setPlayerDamageText({ text: text2, color: color2 });
+              }
+
+              setTimeout(() => {
+                setHitSide(null);
+                setOppDamageText(null);
+                setPlayerDamageText(null);
+              }, 600);
+            }, 450);
+          }, 1100);
+        }
+
+        // Step 3: Conclude round animation & unlock for next round
+        const totalAnimMs = second ? 2200 : 1200;
+        setTimeout(() => {
+          setIsResolvingTurn(false);
+          if (state.status !== "FINISHED") {
+            setIsLockedIn(false);
+            setSelectedMoveName(null);
+          }
+        }, totalAnimMs);
+      } else if (!state.lastRoundEvents) {
+        if (!myUser?.ready || state.status === "FINISHED") {
+          setIsLockedIn(false);
+          setSelectedMoveName(null);
+        }
       }
 
       setBattleState(state);
@@ -315,19 +344,13 @@ export default function BattleArenaPage() {
 
   // Handle simultaneous move selection
   const handleSelectMove = (move: BattleMove) => {
-    if (!battleState || battleState.status !== "ACTIVE") return;
+    if (!battleState || battleState.status !== "ACTIVE" || isResolvingTurn) return;
     if (isLockedIn) return;
-    if ((move.current_pp ?? 1) <= 0) return;
+    const currentPP = move.current_pp != null ? move.current_pp : (move.pp ?? 30);
+    if (currentPP <= 0) return;
 
     setIsLockedIn(true);
     setSelectedMoveName(move.name);
-    setActiveMoveName(move.name);
-    setAttackingSide("player");
-
-    setTimeout(() => {
-      setAttackingSide(null);
-      setActiveMoveName(null);
-    }, 600);
 
     const socket = getSocket();
     if (socket) {
@@ -344,8 +367,8 @@ export default function BattleArenaPage() {
           priority: Number(move.priority || 0),
           category: move.category || "physical",
           type: move.type || "normal",
-          current_pp: move.current_pp,
-          pp: move.pp,
+          current_pp: currentPP,
+          pp: move.pp || 30,
         },
       });
     }
@@ -444,17 +467,21 @@ export default function BattleArenaPage() {
 
   const myMoves: BattleMove[] =
     rawMoves.length > 0
-      ? rawMoves.slice(0, 4).map((m: any) => ({
-          attack_id: m.attack_id || m.id || m.attacks?.id,
-          name: (m.attacks?.name || m.name || "TACKLE").toUpperCase(),
-          damage: Number(m.attacks?.damage || m.damage || 40),
-          accuracy: Number(m.attacks?.accuracy ?? m.accuracy ?? 100),
-          priority: Number(m.attacks?.priority ?? m.priority ?? 0),
-          pp: Number(m.attacks?.pp || m.pp || 30),
-          current_pp: Number(m.current_pp ?? m.attacks?.pp ?? m.pp ?? 30),
-          type: String(m.attacks?.type?.name || m.attacks?.type || m.type || "normal").toLowerCase(),
-          category: String(m.attacks?.category || m.category || "physical").toLowerCase(),
-        }))
+      ? rawMoves.slice(0, 4).map((m: any) => {
+          const maxPp = Number(m.pp || m.attacks?.pp || 30);
+          const curPp = m.current_pp != null ? Number(m.current_pp) : maxPp;
+          return {
+            attack_id: m.attack_id || m.id || m.attacks?.id,
+            name: (m.attacks?.name || m.name || "TACKLE").toUpperCase(),
+            damage: Number(m.attacks?.damage || m.damage || 40),
+            accuracy: Number(m.attacks?.accuracy ?? m.accuracy ?? 100),
+            priority: Number(m.attacks?.priority ?? m.priority ?? 0),
+            pp: maxPp,
+            current_pp: curPp,
+            type: String(m.attacks?.type?.name || m.attacks?.type || m.type || "normal").toLowerCase(),
+            category: String(m.attacks?.category || m.category || "physical").toLowerCase(),
+          };
+        })
       : [
           { name: "TACKLE", damage: 40, accuracy: 100, priority: 0, pp: 35, current_pp: 35, type: "normal", category: "physical" },
           { name: "QUICK ATTACK", damage: 40, accuracy: 100, priority: 1, pp: 30, current_pp: 30, type: "normal", category: "physical" },
@@ -568,8 +595,20 @@ export default function BattleArenaPage() {
         </div>
 
         <div className="bg-black/80 border-[3px] border-black px-3 py-1.5 shadow-[3px_3px_0_#000]">
-          <span className={`text-xs font-black uppercase ${myReady ? "text-[#4ade80]" : "text-[#fcd34d] animate-pulse"}`}>
-            {myReady ? "✓ LOCKED IN" : "SELECT ATTACK"}
+          <span
+            className={`text-xs font-black uppercase ${
+              isResolvingTurn
+                ? "text-[#38bdf8] animate-pulse"
+                : myReady
+                ? "text-[#4ade80]"
+                : "text-[#fcd34d] animate-pulse"
+            }`}
+          >
+            {isResolvingTurn
+              ? "⚔️ RESOLVING ROUND..."
+              : myReady
+              ? "✓ LOCKED IN"
+              : "SELECT ATTACK"}
           </span>
         </div>
       </header>
@@ -724,14 +763,30 @@ export default function BattleArenaPage() {
               <div className="bg-black/60 p-2 border-[3px] border-black shadow-[4px_4px_0_#000]">
                 <div className="grid grid-cols-2 gap-2">
                   {myMoves.map((m, idx) => {
-                    const noPP = (m.current_pp ?? 1) <= 0;
+                    const maxPp = Number(m.pp || 30);
+                    const curPp = m.current_pp != null ? Number(m.current_pp) : maxPp;
+                    const noPP = curPp <= 0;
                     const isSelected = selectedMoveName === m.name || myUser?.selectedMove?.name === m.name;
+
+                    // Calculate real-time estimated inflicted damage against opponent
+                    const estDamage = calculateDamage({
+                      level: Number(myLevel || 5),
+                      power: Number(m.damage || 40),
+                      category: m.category || "physical",
+                      attackStat: (m.category === "special" ? myPoke.special_attack : myPoke.attack) || myPoke.attack || 50,
+                      defenseStat: (m.category === "special" ? oppPoke.special_defense : oppPoke.defense) || oppPoke.defense || 50,
+                      moveType: m.type || "normal",
+                      attackerType1: myPoke.type1,
+                      attackerType2: myPoke.type2,
+                      defenderType1: oppPoke.type1,
+                      defenderType2: oppPoke.type2,
+                    });
 
                     return (
                       <button
                         key={m.name + idx}
                         type="button"
-                        disabled={isLockedIn || myReady || noPP}
+                        disabled={isLockedIn || myReady || noPP || isResolvingTurn}
                         onClick={() => handleSelectMove(m)}
                         className={`
                           cursor-pointer p-2.5 border-[3px] text-left flex flex-col justify-between transition-all select-none
@@ -739,7 +794,7 @@ export default function BattleArenaPage() {
                             ? "bg-[#64748b] border-black text-gray-400 opacity-60 cursor-not-allowed shadow-none"
                             : isSelected
                               ? "bg-[#fde047] border-black text-black shadow-[1px_1px_0_#000] translate-x-0.5 translate-y-0.5"
-                              : myReady
+                              : myReady || isResolvingTurn
                                 ? "bg-gray-200 border-gray-400 text-gray-500 opacity-60 cursor-not-allowed shadow-none"
                                 : "bg-[#f8fafc] hover:bg-[#fef08a] border-black text-black shadow-[3px_3px_0_#000] active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_#000]"
                           }
@@ -751,7 +806,7 @@ export default function BattleArenaPage() {
                           </span>
                           {m.priority && m.priority > 0 ? (
                             <span className="px-1 py-0.2 bg-amber-400 text-black text-[8px] font-black border border-black">
-                              +{m.priority}
+                              +{m.priority} PRIORITY
                             </span>
                           ) : null}
                         </div>
@@ -760,15 +815,34 @@ export default function BattleArenaPage() {
                           <span className={`px-1 py-0.2 uppercase text-[8px] font-black border border-black ${getTypeBadgeStyle(m.type)}`}>
                             {m.type || "NORMAL"}
                           </span>
-                          <span className="font-mono text-gray-800 font-bold">
-                            PWR {m.damage || 40}
-                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono text-gray-500 font-bold text-[8px]">
+                              PWR {m.damage || 40}
+                            </span>
+                            {estDamage.effectiveness === 0 ? (
+                              <span className="font-mono text-red-600 font-black text-[9px] bg-red-100 px-1 py-0.2 rounded border border-red-300">
+                                0 DMG (IMMUNE)
+                              </span>
+                            ) : estDamage.effectiveness >= 2 ? (
+                              <span className="font-mono text-emerald-800 font-black text-[9px] bg-emerald-100 px-1 py-0.2 rounded border border-emerald-400">
+                                ~{estDamage.finalDamage} DMG ({estDamage.effectiveness}x)
+                              </span>
+                            ) : estDamage.effectiveness < 1 ? (
+                              <span className="font-mono text-amber-800 font-black text-[9px] bg-amber-100 px-1 py-0.2 rounded border border-amber-400">
+                                ~{estDamage.finalDamage} DMG ({estDamage.effectiveness}x)
+                              </span>
+                            ) : (
+                              <span className="font-mono text-gray-900 font-black text-[9px] bg-gray-100 px-1 py-0.2 rounded border border-gray-300">
+                                ~{estDamage.finalDamage} DMG
+                              </span>
+                            )}
+                          </div>
                         </div>
 
                         <div className="flex justify-between items-center text-[8px] font-bold text-gray-700 mt-1">
                           <span>ACC {m.accuracy}%</span>
-                          <span className={noPP ? "text-red-600 font-black" : ""}>
-                            PP {m.current_pp ?? m.pp}/{m.pp}
+                          <span className={noPP ? "text-red-600 font-black bg-red-50 px-1 rounded border border-red-300" : "font-mono font-bold"}>
+                            {noPP ? "0 PP (EMPTY)" : `PP ${curPp}/${maxPp}`}
                           </span>
                         </div>
                       </button>

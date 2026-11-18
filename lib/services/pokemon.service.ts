@@ -15,6 +15,7 @@ export interface UserPokemonMove {
 	attack_id: string;
 	slot: number;
 	current_pp: number;
+	pp?: number;
 	name?: string;
 	damage?: number;
 	accuracy?: number;
@@ -586,17 +587,22 @@ export async function getUserTeam(
 	return uniqueRows.map((row) => {
 		const poke = row.pokemon;
 		const userMoves = movesByUpId[row.id] || [];
-		const formattedMoves: UserPokemonMove[] = userMoves.map((m: any) => ({
-			attack_id: m.attack_id,
-			slot: m.slot,
-			current_pp: m.current_pp,
-			name: m.attacks?.name ?? "Tackle",
-			damage: m.attacks?.damage ?? 40,
-			accuracy: m.attacks?.accuracy ?? 100,
-			category: m.attacks?.category ?? "physical",
-			type: m.attacks?.type_id ? typeMap.get(Number(m.attacks.type_id)) || "normal" : "normal",
-			priority: Number(m.attacks?.priority ?? 0),
-		}));
+		const formattedMoves: UserPokemonMove[] = userMoves.map((m: any) => {
+			const maxPp = Number(m.attacks?.pp ?? m.pp ?? 30);
+			const currentPp = m.current_pp != null ? Number(m.current_pp) : maxPp;
+			return {
+				attack_id: m.attack_id,
+				slot: m.slot,
+				pp: maxPp,
+				current_pp: currentPp,
+				name: m.attacks?.name ?? "Tackle",
+				damage: m.attacks?.damage ?? 40,
+				accuracy: m.attacks?.accuracy ?? 100,
+				category: m.attacks?.category ?? "physical",
+				type: m.attacks?.type_id ? typeMap.get(Number(m.attacks.type_id)) || "normal" : "normal",
+				priority: Number(m.attacks?.priority ?? 0),
+			};
+		});
 
 		return {
 			id: row.id,
@@ -754,17 +760,22 @@ export async function getUserDeck(
 	return uniqueRows.map((row) => {
 		const poke = row.pokemon;
 		const userMoves = movesByUpId[row.id] || [];
-		const formattedMoves: UserPokemonMove[] = userMoves.map((m: any) => ({
-			attack_id: m.attack_id,
-			slot: m.slot,
-			current_pp: m.current_pp,
-			name: m.attacks?.name ?? "Tackle",
-			damage: m.attacks?.damage ?? 40,
-			accuracy: m.attacks?.accuracy ?? 100,
-			category: m.attacks?.category ?? "physical",
-			type: m.attacks?.type_id ? typeMap.get(Number(m.attacks.type_id)) || "normal" : "normal",
-			priority: Number(m.attacks?.priority ?? 0),
-		}));
+		const formattedMoves: UserPokemonMove[] = userMoves.map((m: any) => {
+			const maxPp = Number(m.attacks?.pp ?? m.pp ?? 30);
+			const currentPp = m.current_pp != null ? Number(m.current_pp) : maxPp;
+			return {
+				attack_id: m.attack_id,
+				slot: m.slot,
+				pp: maxPp,
+				current_pp: currentPp,
+				name: m.attacks?.name ?? "Tackle",
+				damage: m.attacks?.damage ?? 40,
+				accuracy: m.attacks?.accuracy ?? 100,
+				category: m.attacks?.category ?? "physical",
+				type: m.attacks?.type_id ? typeMap.get(Number(m.attacks.type_id)) || "normal" : "normal",
+				priority: Number(m.attacks?.priority ?? 0),
+			};
+		});
 
 		return {
 			id: row.id,
