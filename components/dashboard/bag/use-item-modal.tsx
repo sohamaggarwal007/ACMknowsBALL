@@ -58,7 +58,7 @@ export default function UseItemModal({
                         {p.nickname || pokeName}
                       </span>
                       <span className="text-[10px] text-[#cbb393] font-mono">
-                        LV. {p.level || 5} • HP: {hp}/{maxHp}
+                        LV. {p.level || 1} • HP: {hp}/{maxHp}
                       </span>
                     </div>
                   </div>

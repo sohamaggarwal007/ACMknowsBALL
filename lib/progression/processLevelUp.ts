@@ -2,19 +2,19 @@ import type { LevelUpResult } from "./types.ts";
 import { getRequiredXP, MAX_POKEMON_LEVEL } from "./getRequiredXP.ts";
 
 /**
- * Processes level progression following Section 3 of specifications:
+ * Processes level progression:
  * 1. Add earned XP to current XP.
- * 2. Check if total XP satisfies required XP for next level (Current Level * 100).
- * 3. If so, deduct required XP, increment level, and repeat (multi-level support).
- * 4. Preserves leftover XP.
- * 5. Maximum level is 100. At level 100, remaining progression XP is set to 0.
+ * 2. Check if total XP satisfies required XP for next level.
+ * 3. Deduct required XP, increment level, and repeat (multi-level support).
+ * 4. Preserves leftover XP for subsequent progression.
+ * 5. Maximum level is 100.
  */
 export function processLevelUp(
   currentLevel: number,
   currentXP: number,
   earnedXP: number
 ): LevelUpResult {
-  let level = Math.max(1, Math.min(MAX_POKEMON_LEVEL, Math.floor(currentLevel || 1)));
+  let level = Math.max(1, Math.min(MAX_POKEMON_LEVEL, Math.floor(currentLevel ?? 1)));
   const startingLevel = level;
   const startingXP = Math.max(0, Math.floor(currentXP || 0));
   const safeEarnedXP = Math.max(0, Math.floor(earnedXP || 0));
@@ -37,7 +37,7 @@ export function processLevelUp(
 
   while (level < MAX_POKEMON_LEVEL) {
     const required = getRequiredXP(level);
-    if (totalXP >= required) {
+    if (required > 0 && totalXP >= required) {
       totalXP -= required;
       level++;
     } else {

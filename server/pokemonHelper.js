@@ -21,7 +21,8 @@ export function normalizePokemonForBattle(raw, fallbackId = "25", fallbackName =
 
   const finalName = nickname || specName || rawName || fallbackName;
 
-  const pId = cleanStr(spec.id) || cleanStr(raw.pokemon_id) || cleanStr(raw.id) || fallbackId;
+  const pId = cleanStr(spec.id) || cleanStr(raw.pokemon_id) || fallbackId;
+  const userPokemonId = cleanStr(raw.user_pokemon_id) || cleanStr(raw.id) || null;
   const sprite = cleanStr(spec.sprite_url) || cleanStr(raw.sprite_url) || pId;
 
   const curHp = Math.max(1, Number(raw.current_hp ?? spec.hp ?? raw.hp ?? 100));
@@ -50,12 +51,18 @@ export function normalizePokemonForBattle(raw, fallbackId = "25", fallbackName =
     };
   });
 
+  const level = Math.min(100, Math.max(1, Number(raw.level ?? 1)));
+  const xp = Math.max(0, Number(raw.xp ?? 0));
+
   return {
-    id: pId,
+    id: userPokemonId || pId,
+    user_pokemon_id: userPokemonId,
     pokemon_id: pId,
+    pokedex_id: pId,
     name: finalName,
     nickname,
-    level: Number(raw.level || 5),
+    level,
+    xp,
     hp: curHp,
     rem_hel: curHp,
     max_hp: maxHp,
@@ -71,12 +78,15 @@ export function normalizePokemonForBattle(raw, fallbackId = "25", fallbackName =
     is_fainted: false,
     pokemon: {
       id: pId,
+      user_pokemon_id: userPokemonId,
       name: finalName,
       sprite_url: sprite,
       hp: maxHp,
       attack: Number(spec.attack || raw.attack || 50),
       defense: Number(spec.defense || raw.defense || 50),
       speed: Number(spec.speed || raw.speed || 50),
+      level,
+      xp,
     },
   };
 }

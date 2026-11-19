@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 import { useLogout } from "@/lib/hooks/use-logout";
 import PixelButton from "@/components/ui/pixel-button";
 import PokemonSprite from "@/components/ui/pokemon-sprite";
@@ -11,11 +12,11 @@ import OnboardingWizard from "./onboarding-wizard";
 import BetModal from "./bet-modal";
 import BattleDeckModal from "./battle-deck-modal";
 import type { UserPokemonRecord } from "@/lib/services/pokemon.service";
-import Image from "next/image";
 import { sfx } from "./shared/sound-effects";
 import ShopModal from "./shop/shop-modal";
 import BagModal from "./bag/bag-modal";
 import PokedexModal from "./pokedex/pokedex-modal";
+import { getRequiredXP } from "@/lib/progression/getRequiredXP";
 
 interface PlayerProfile {
   id?: string;
@@ -36,6 +37,48 @@ export interface ActiveBattleInfo {
   disconnectedPlayerId?: string | null;
 }
 
+function getMemberDisplayName(member?: UserPokemonRecord): string {
+  if (!member) return "POKÉMON";
+  const nick = member.nickname?.trim();
+  if (nick && nick !== "null" && nick !== "undefined") {
+    return nick;
+  }
+  return member.pokemon?.name || member.name || "POKÉMON";
+}
+
+function getMemberSpriteId(member?: UserPokemonRecord): string | number {
+  return member?.pokemon?.sprite_url || member?.pokemon?.id || member?.pokemon_id || 25;
+}
+
+function renderPokemonPlatformBadge(member?: UserPokemonRecord) {
+  if (!member) return null;
+  const level = Math.min(100, Math.max(1, member.level != null ? Number(member.level) : 1));
+  const xp = member.xp != null ? Number(member.xp) : 0;
+  const isMaxLevel = level >= 100;
+  const reqXP = getRequiredXP(level);
+  const xpPct = isMaxLevel ? 100 : (reqXP > 0 ? Math.min(100, Math.max(0, (xp / reqXP) * 100)) : 100);
+
+  return (
+    <div className="flex flex-col items-center bg-black/60 px-2.5 py-1 rounded-lg border border-[#3e1d08] shadow-md min-w-[115px] sm:min-w-[130px]">
+      <span className="text-[10px] font-black tracking-wider text-[#ffe272] uppercase truncate max-w-[110px]">
+        {getMemberDisplayName(member)}
+      </span>
+      <div className="flex items-center justify-between w-full text-[8px] font-black text-[#fef3c7] mt-0.5">
+        <span>LV. {level}</span>
+        <span className="text-[#38bdf8] font-mono">
+          {isMaxLevel ? "MAX LEVEL" : `${xp}/${reqXP} XP`}
+        </span>
+      </div>
+      <div className="w-full bg-black/70 rounded-full h-1.5 border border-black/80 mt-1 overflow-hidden p-[0.5px]">
+        <div
+          className="h-full bg-linear-to-r from-[#38bdf8] to-[#818cf8] rounded-full transition-all duration-300"
+          style={{ width: `${xpPct}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
 export default function LandingScreen() {
   const router = useRouter();
   const { logout } = useLogout();
@@ -52,7 +95,7 @@ export default function LandingScreen() {
   const [isBagOpen, setIsBagOpen] = useState(false);
   const [isPokedexOpen, setIsPokedexOpen] = useState(false);
 
-  const checkActiveBattle = React.useCallback(async () => {
+  const checkActiveBattle = useCallback(async () => {
     try {
       const res = await fetch("/api/battle/active");
       if (res.ok) {
@@ -88,7 +131,7 @@ export default function LandingScreen() {
   };
 
   // Fetch logged-in user's profile and coins
-  const checkUserStatus = React.useCallback(async () => {
+  const checkUserStatus = useCallback(async () => {
     try {
       const res = await fetch("/api/user/me");
 
@@ -100,7 +143,6 @@ export default function LandingScreen() {
       if (!res.ok) {
         const errJson = await res.json().catch(() => null);
         console.warn("User profile fetch not ok:", res.status, errJson);
-        // Fallback to onboarding so user can pick starter instead of getting stuck
         setNeedsOnboarding(true);
         return;
       }
@@ -109,34 +151,24 @@ export default function LandingScreen() {
       const p = json.data?.player ?? json.player;
       const userId = json.data?.userId ?? json.userId ?? (typeof p === "object" ? p?.id : undefined);
 
-      if (!p || p === "onboarding" || !p.onboarding || !p.team || p.team.length === 0) {
-        if (p && typeof p === "object") {
-          setPlayerProfile({
-            ...p,
-            id: p.id || userId,
-            coins: Number(p.coins ?? 100),
-            score: Number(p.score ?? 0),
-          });
-        } else if (userId) {
-          setPlayerProfile((prev) => ({
-            ...prev,
-            id: userId,
-            coins: Number(prev?.coins ?? 100),
-            score: Number(prev?.score ?? 0),
-          }));
-        }
-        setNeedsOnboarding(true);
-      } else {
+      const isComplete = p && typeof p === "object" && p.onboarding && Array.isArray(p.team) && p.team.length > 0;
+      if (p && typeof p === "object") {
         setPlayerProfile({
           ...p,
           id: p.id || userId,
-          coins: Number(p.coins ?? 0),
+          coins: Number(p.coins ?? (isComplete ? 0 : 100)),
           score: Number(p.score ?? 0),
         });
-        setNeedsOnboarding(false);
+      } else if (userId) {
+        setPlayerProfile((prev) => ({
+          ...prev,
+          id: userId,
+          coins: Number(prev?.coins ?? 100),
+          score: Number(prev?.score ?? 0),
+        }));
       }
+      setNeedsOnboarding(!isComplete);
     } catch (err) {
-
       console.error("Failed to load user profile:", err);
     } finally {
       setIsLoading(false);
@@ -207,7 +239,7 @@ export default function LandingScreen() {
   const displayName = playerProfile?.game_tag || "TRAINER";
   const displayCoins = playerProfile?.coins;
 
-  // Boss Battle unlocking logic (Requires 3 Pokémon with combined cumulative XP >= 30,000 (~1.5-2 hrs of PvP))
+  // Boss Battle unlocking logic (Requires 3 Pokémon with combined cumulative XP >= 30,000)
   const MEWTWO_REQUIRED_XP = 30000;
   const teamList = playerProfile?.team || [];
   const combinedTeamXp = teamList.slice(0, 3).reduce((sum, p) => {
@@ -222,7 +254,6 @@ export default function LandingScreen() {
 
   return (
     <main className="relative min-h-screen w-full overflow-hidden select-none bg-[url('/landing_page_background.png')] bg-cover bg-center bg-no-repeat [image-rendering:pixelated]">
-
       {/* Loading Screen */}
       {isLoading && (
         <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/60 backdrop-blur-sm gap-4">
@@ -251,21 +282,15 @@ export default function LandingScreen() {
 
       {/* Main Dashboard */}
       <div
-        className={`transition-all duration-300 ${needsOnboarding || isLoading
-            ? "blur-sm pointer-events-none"
-            : ""
-          }`}
+        className={`transition-all duration-300 ${
+          needsOnboarding || isLoading ? "blur-sm pointer-events-none" : ""
+        }`}
       >
         <header className="fixed top-3 left-4 right-4 z-30 flex items-start justify-between pointer-events-none transition-all">
-
           {/* Trainer Info Box (Top Left) */}
           <div className="pointer-events-auto rounded-2xl border-2 border-[#3e1d08] bg-[#6d3b14]/90 px-4 py-2 text-left shadow-[0_4px_0_#2b1203]">
-
             <div className="flex items-center justify-between gap-3">
-              <span className="text-xs font-bold text-[#fef3c7] block">
-                LV. 1
-              </span>
-
+              <span className="text-xs font-bold text-[#fef3c7] block">LV. 1</span>
               <button
                 type="button"
                 onClick={() => logout()}
@@ -276,16 +301,12 @@ export default function LandingScreen() {
               </button>
             </div>
 
-            <span className="text-base font-black text-[#ffe272] block">
-              {displayName}
-            </span>
+            <span className="text-base font-black text-[#ffe272] block">{displayName}</span>
 
             <span className="text-xs font-bold text-[#fef3c7] block mt-1">
               COINS:{" "}
               <span className="text-[#ffe272]">
-                {displayCoins === undefined
-                  ? "---"
-                  : displayCoins.toLocaleString()}
+                {displayCoins === undefined ? "---" : displayCoins.toLocaleString()}
               </span>
             </span>
           </div>
@@ -299,7 +320,7 @@ export default function LandingScreen() {
               onClick={() => setIsDeckModalOpen(true)}
               className="shadow-[0_4px_0_#14532d]"
             >
-              BATTLE DECK ({(playerProfile?.team?.length ?? 0)}/3)
+              BATTLE DECK ({playerProfile?.team?.length ?? 0}/3)
             </PixelButton>
             {(playerProfile?.team?.length ?? 0) < 3 && (
               <span className="text-[10px] font-bold text-[#ffe272] bg-black/70 px-2 py-0.5 rounded-md mt-1 animate-pulse border border-[#b45309]">
@@ -347,22 +368,18 @@ export default function LandingScreen() {
           <div className="flex flex-col items-center">
             <div className="animate-float flex flex-col items-center">
               {playerProfile?.team?.[1]?.pokemon ? (
-                <div className="h-24 w-28 sm:h-32 sm:w-36 flex flex-col items-center justify-end pb-1">
+                <div className="h-28 w-28 sm:h-36 sm:w-36 flex flex-col items-center justify-end pb-1">
                   <PokemonSprite
-                    pokemonId={playerProfile.team[1].pokemon.sprite_url || playerProfile.team[1].pokemon.id}
-                    src={getPokemonSpriteUrl(playerProfile.team[1].pokemon.sprite_url || playerProfile.team[1].pokemon.id)}
-                    name={playerProfile.team[1].pokemon.name}
+                    pokemonId={getMemberSpriteId(playerProfile.team[1])}
+                    src={getPokemonSpriteUrl(getMemberSpriteId(playerProfile.team[1]))}
+                    name={getMemberDisplayName(playerProfile.team[1])}
                     size={96}
                     className="h-20 w-20 sm:h-24 sm:w-24 drop-shadow-[0_6px_6px_rgba(0,0,0,0.6)]"
                   />
-                  <span className="text-[10px] font-black tracking-wider text-[#ffe272] uppercase drop-shadow-[1px_1px_0_#3e1d08] bg-black/40 px-2 py-0.5 rounded-md">
-                    {playerProfile.team[1].nickname && playerProfile.team[1].nickname !== "null" && playerProfile.team[1].nickname !== "undefined"
-                      ? playerProfile.team[1].nickname
-                      : playerProfile.team[1].pokemon?.name || (playerProfile.team[1] as any).name || "POKÉMON"} LV.{playerProfile.team[1].level || 1}
-                  </span>
+                  {renderPokemonPlatformBadge(playerProfile.team[1])}
                 </div>
               ) : (
-                <div className="h-24 w-28 sm:h-32 sm:w-36 rounded-2xl border-2 border-dashed border-[#fef3c7]/40 bg-black/10" />
+                <div className="h-28 w-28 sm:h-36 sm:w-36 rounded-2xl border-2 border-dashed border-[#fef3c7]/40 bg-black/10" />
               )}
               <div className="-mt-3 h-7 w-32 sm:w-40 rounded-[50%] border-2 border-[#15803d] bg-[#22c55e] shadow-[0_6px_0_#14532d]" />
             </div>
@@ -373,22 +390,18 @@ export default function LandingScreen() {
           <div className="flex flex-col items-center -translate-y-4">
             <div className="animate-float-delayed flex flex-col items-center">
               {playerProfile?.team?.[0]?.pokemon ? (
-                <div className="h-28 w-32 sm:h-36 sm:w-44 flex flex-col items-center justify-end pb-1">
+                <div className="h-32 w-32 sm:h-40 sm:w-44 flex flex-col items-center justify-end pb-1">
                   <PokemonSprite
-                    pokemonId={playerProfile.team[0].pokemon.sprite_url || playerProfile.team[0].pokemon.id}
-                    src={getPokemonSpriteUrl(playerProfile.team[0].pokemon.sprite_url || playerProfile.team[0].pokemon.id)}
-                    name={playerProfile.team[0].pokemon.name}
+                    pokemonId={getMemberSpriteId(playerProfile.team[0])}
+                    src={getPokemonSpriteUrl(getMemberSpriteId(playerProfile.team[0]))}
+                    name={getMemberDisplayName(playerProfile.team[0])}
                     size={112}
                     className="h-24 w-24 sm:h-28 sm:w-28 drop-shadow-[0_8px_8px_rgba(0,0,0,0.7)]"
                   />
-                  <span className="text-xs font-black tracking-wider text-[#ffe272] uppercase drop-shadow-[1px_1px_0_#3e1d08] bg-black/50 px-2.5 py-0.5 rounded-md">
-                    {playerProfile.team[0].nickname && playerProfile.team[0].nickname !== "null" && playerProfile.team[0].nickname !== "undefined"
-                      ? playerProfile.team[0].nickname
-                      : playerProfile.team[0].pokemon?.name || (playerProfile.team[0] as any).name || "POKÉMON"} LV.{playerProfile.team[0].level || 1}
-                  </span>
+                  {renderPokemonPlatformBadge(playerProfile.team[0])}
                 </div>
               ) : (
-                <div className="h-28 w-32 sm:h-36 sm:w-44 rounded-2xl border-2 border-dashed border-[#fef3c7]/50 bg-black/15" />
+                <div className="h-32 w-32 sm:h-40 sm:w-44 rounded-2xl border-2 border-dashed border-[#fef3c7]/50 bg-black/15" />
               )}
               <div className="-mt-4 h-8 w-36 sm:w-48 rounded-[50%] border-2 border-[#be123c] bg-[#f43f5e] shadow-[0_7px_0_#881337]" />
             </div>
@@ -399,22 +412,18 @@ export default function LandingScreen() {
           <div className="flex flex-col items-center">
             <div className="animate-float flex flex-col items-center">
               {playerProfile?.team?.[2]?.pokemon ? (
-                <div className="h-24 w-28 sm:h-32 sm:w-36 flex flex-col items-center justify-end pb-1">
+                <div className="h-28 w-28 sm:h-36 sm:w-36 flex flex-col items-center justify-end pb-1">
                   <PokemonSprite
-                    pokemonId={playerProfile.team[2].pokemon.sprite_url || playerProfile.team[2].pokemon.id}
-                    src={getPokemonSpriteUrl(playerProfile.team[2].pokemon.sprite_url || playerProfile.team[2].pokemon.id)}
-                    name={playerProfile.team[2].pokemon.name}
+                    pokemonId={getMemberSpriteId(playerProfile.team[2])}
+                    src={getPokemonSpriteUrl(getMemberSpriteId(playerProfile.team[2]))}
+                    name={getMemberDisplayName(playerProfile.team[2])}
                     size={96}
                     className="h-20 w-20 sm:h-24 sm:w-24 drop-shadow-[0_6px_6px_rgba(0,0,0,0.6)]"
                   />
-                  <span className="text-[10px] font-black tracking-wider text-[#ffe272] uppercase drop-shadow-[1px_1px_0_#3e1d08] bg-black/40 px-2 py-0.5 rounded-md">
-                    {playerProfile.team[2].nickname && playerProfile.team[2].nickname !== "null" && playerProfile.team[2].nickname !== "undefined"
-                      ? playerProfile.team[2].nickname
-                      : playerProfile.team[2].pokemon?.name || (playerProfile.team[2] as any).name || "POKÉMON"} LV.{playerProfile.team[2].level || 1}
-                  </span>
+                  {renderPokemonPlatformBadge(playerProfile.team[2])}
                 </div>
               ) : (
-                <div className="h-24 w-28 sm:h-32 sm:w-36 rounded-2xl border-2 border-dashed border-[#fef3c7]/40 bg-black/10" />
+                <div className="h-28 w-28 sm:h-36 sm:w-36 rounded-2xl border-2 border-dashed border-[#fef3c7]/40 bg-black/10" />
               )}
               <div className="-mt-3 h-7 w-32 sm:w-40 rounded-[50%] border-2 border-[#0369a1] bg-[#0ea5e9] shadow-[0_6px_0_#075985]" />
             </div>
@@ -425,7 +434,7 @@ export default function LandingScreen() {
         <footer className="fixed bottom-4 left-0 right-0 z-30 flex items-end justify-between px-4 sm:px-10 md:px-16 pointer-events-none">
           {/* Left Controls: Pokédex stacked directly above Shop & Bag */}
           <div className="flex flex-col items-start gap-2.5 pointer-events-auto">
-            {/* Pokédex Launch Button: Pure standalone big image */}
+            {/* Pokédex Launch Button */}
             <button
               type="button"
               onClick={handleOpenPokedex}
@@ -465,6 +474,7 @@ export default function LandingScreen() {
             </div>
           </div>
 
+          {/* Center Control: PLAY / REJOIN Button */}
           <div className="flex flex-col items-center pointer-events-auto">
             {deckWarning && (
               <span className="mb-2 text-xs font-black text-[#ef4444] bg-black/80 px-3 py-1 rounded-xl border border-[#ef4444] shadow-[0_2px_4px_rgba(0,0,0,0.5)] animate-bounce">
@@ -472,7 +482,7 @@ export default function LandingScreen() {
               </span>
             )}
             <PixelButton
-              variant={(playerProfile?.team?.length ?? 0) === 3 ? "magenta" : "locked"}
+              variant={activeBattle?.active || (playerProfile?.team?.length ?? 0) === 3 ? "magenta" : "locked"}
               size="xl"
               onClick={() => {
                 if (activeBattle?.active && activeBattle.roomId) {
@@ -497,6 +507,7 @@ export default function LandingScreen() {
             </PixelButton>
           </div>
 
+          {/* Right Control: BOSS Battle Button */}
           <div className="flex flex-col items-center pointer-events-auto">
             <PixelButton
               variant="magenta"
@@ -542,13 +553,9 @@ export default function LandingScreen() {
               .filter(Boolean) || []
           }
           onCoinsChange={(newCoins) =>
-            setPlayerProfile((prev) =>
-              prev ? { ...prev, coins: newCoins } : null
-            )
+            setPlayerProfile((prev) => (prev ? { ...prev, coins: newCoins } : null))
           }
-          onPokemonBought={() => {
-            checkUserStatus();
-          }}
+          onPokemonBought={checkUserStatus}
         />
 
         {/* Dedicated Trainer Bag / Inventory Modal */}
@@ -557,13 +564,9 @@ export default function LandingScreen() {
           onClose={() => setIsBagOpen(false)}
           coins={displayCoins}
           onCoinsChange={(newCoins) =>
-            setPlayerProfile((prev) =>
-              prev ? { ...prev, coins: newCoins } : null
-            )
+            setPlayerProfile((prev) => (prev ? { ...prev, coins: newCoins } : null))
           }
-          onInventoryChanged={() => {
-            checkUserStatus();
-          }}
+          onInventoryChanged={checkUserStatus}
         />
 
         {/* Dedicated National Pokédex Archive Modal */}
@@ -575,4 +578,3 @@ export default function LandingScreen() {
     </main>
   );
 }
-

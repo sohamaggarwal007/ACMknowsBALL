@@ -18,24 +18,12 @@ export interface AwardBattleProgressionParams {
   winnerUserId?: string | null;
 }
 
-/**
- * Server-authoritative progression reward processor:
- * - Guarantees strict idempotency via battle_settlements and Redis lock.
- * - Awards XP to participating Pokémon based on PvP outcome and opponent level:
- *     WIN: opponentLevel * 20
- *     LOSS: opponentLevel * 10
- *     DRAW: opponentLevel * 12
- * - Processes multi-level progression with leftover XP carryover and level 100 cap.
- * - Computes stat changes and updates HP consistently.
- * - Detects newly unlocked level-up moves and auto-equips into empty slots (< 4).
- * - Identifies evolution eligibility and returns structured payload for client UI.
- */
 // In-memory settlement deduplication cache
 const memorySettledBattles = new Map<string, BattleSettlementResult>();
 
 /**
  * Server-authoritative post-battle progression handler:
- * - Deduplicated via Redis TTL and in-memory cache without requiring extra database tables.
+ * - Deduplicated via Redis TTL and in-memory cache.
  * - Distributes base XP based on match outcome and opponent level.
  * - Processes multiple level-ups and carries over leftover XP.
  * - Automatically learns level-up moves if equipped moves < 4.
@@ -93,19 +81,86 @@ export async function awardBattleProgression(
   const p1Outcome: BattleOutcome = isDraw ? "DRAW" : winnerId === p1UserId ? "WIN" : "LOSS";
   const p2Outcome: BattleOutcome = isDraw ? "DRAW" : winnerId === p2UserId ? "WIN" : "LOSS";
 
-  // Extract participating Pokemon details
-  const p1Poke = u1.poke || u1.pokemon || {};
-  const p2Poke = u2.poke || u2.pokemon || {};
+  // Helper to safely resolve a valid user_pokemon UUID
+  async function resolveUserPokemonId(userId: string, candidatePoke: any): Promise<string> {
+    const rawId = candidatePoke?.user_pokemon_id || candidatePoke?.id;
+    if (rawId && String(rawId).length > 10 && String(rawId).includes("-")) {
+      return String(rawId);
+    }
+    // Fallback: lookup in user_pokemon table by user_id and active status
+    const { data: userPoke } = await supabase
+      .from("user_pokemon")
+      .select("id")
+      .eq("user_id", userId)
+      .eq("is_active", true)
+      .order("acquired_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
 
-  const p1UserPokemonId = String(u1.pokemon?.id || p1Poke.user_pokemon_id || p1Poke.id || "");
-  const p2UserPokemonId = String(u2.pokemon?.id || p2Poke.user_pokemon_id || p2Poke.id || "");
+    if (userPoke?.id) {
+      return String(userPoke.id);
+    }
 
-  const p1Level = Math.max(1, Number(p1Poke.level || u1.pokemon?.level || 1));
-  const p2Level = Math.max(1, Number(p2Poke.level || u2.pokemon?.level || 1));
+    const { data: anyPoke } = await supabase
+      .from("user_pokemon")
+      .select("id")
+      .eq("user_id", userId)
+      .limit(1)
+      .maybeSingle();
 
-  // 4. Calculate Battle XP rewards
-  const p1EarnedXP = calculateBattleXP({ outcome: p1Outcome, opponentLevel: p2Level });
-  const p2EarnedXP = calculateBattleXP({ outcome: p2Outcome, opponentLevel: p1Level });
+    return anyPoke?.id ? String(anyPoke.id) : String(rawId || "");
+  }
+
+  // Extract active participating Pokemon details
+  const p1ActiveIdx = Number(u1.activePokemonIndex || 0);
+  const p2ActiveIdx = Number(u2.activePokemonIndex || 0);
+  const p1Poke = (Array.isArray(u1.team) && u1.team[p1ActiveIdx]) || u1.poke || u1.pokemon || {};
+  const p2Poke = (Array.isArray(u2.team) && u2.team[p2ActiveIdx]) || u2.poke || u2.pokemon || {};
+
+  const p1UserPokemonId = await resolveUserPokemonId(p1UserId, p1Poke);
+  const p2UserPokemonId = await resolveUserPokemonId(p2UserId, p2Poke);
+
+  const p1Level = Math.min(100, Math.max(1, Number(p1Poke.level ?? 1)));
+  const p2Level = Math.min(100, Math.max(1, Number(p2Poke.level ?? 1)));
+
+  const p1Team: any[] = Array.isArray(u1.team) && u1.team.length > 0 ? u1.team : [u1.poke || u1.pokemon].filter(Boolean);
+  const p2Team: any[] = Array.isArray(u2.team) && u2.team.length > 0 ? u2.team : [u2.poke || u2.pokemon].filter(Boolean);
+
+  const p1AllLevels = p1Team.map((p) => Math.min(100, Math.max(1, Number(p.level ?? 1))));
+  const p2AllLevels = p2Team.map((p) => Math.min(100, Math.max(1, Number(p.level ?? 1))));
+
+  // A Pokemon is considered defeated if it fainted (hp <= 0 or is_fainted === true).
+  // If a player won the match, all opponent team members count as defeated!
+  const p2DefeatedLevels: number[] = [];
+  for (const p of p2Team) {
+    const curHp = Number(p.hp ?? p.rem_hel ?? 100);
+    const isFainted = curHp <= 0 || p.is_fainted === true;
+    if (isFainted || p1Outcome === "WIN") {
+      p2DefeatedLevels.push(Math.min(100, Math.max(1, Number(p.level ?? 1))));
+    }
+  }
+
+  const p1DefeatedLevels: number[] = [];
+  for (const p of p1Team) {
+    const curHp = Number(p.hp ?? p.rem_hel ?? 100);
+    const isFainted = curHp <= 0 || p.is_fainted === true;
+    if (isFainted || p2Outcome === "WIN") {
+      p1DefeatedLevels.push(Math.min(100, Math.max(1, Number(p.level ?? 1))));
+    }
+  }
+
+  // 4. Calculate Battle XP rewards based on all defeated opponent Pokémon
+  const p1EarnedXP = calculateBattleXP({
+    outcome: p1Outcome,
+    defeatedOpponentLevels: p2DefeatedLevels,
+    allOpponentLevels: p2AllLevels,
+  });
+
+  const p2EarnedXP = calculateBattleXP({
+    outcome: p2Outcome,
+    defeatedOpponentLevels: p1DefeatedLevels,
+    allOpponentLevels: p1AllLevels,
+  });
 
   // 5. Helper to process a single player's Pokémon progression
   async function processPlayerProgression(
@@ -113,38 +168,78 @@ export async function awardBattleProgression(
     userPokemonId: string,
     outcome: BattleOutcome,
     earnedXP: number,
-    fallbackLevel: number
+    fallbackLevel: number,
+    isBench: boolean = false
   ): Promise<PlayerProgressionResult> {
     // Fetch latest user_pokemon row from DB
-    const { data: dbUserPoke } = await supabase
-      .from("user_pokemon")
-      .select(`
-        id,
-        user_id,
-        pokemon_id,
-        nickname,
-        level,
-        xp,
-        current_hp,
-        bonus_attack,
-        bonus_defense,
-        bonus_speed,
-        pokemon:pokemon (
+    let dbUserPoke: any = null;
+    if (userPokemonId && userPokemonId.includes("-")) {
+      const { data } = await supabase
+        .from("user_pokemon")
+        .select(`
           id,
-          name,
-          hp,
-          attack,
-          defense,
-          special_attack,
-          special_defense,
-          speed,
-          sprite_url
-        )
-      `)
-      .eq("id", userPokemonId)
-      .maybeSingle();
+          user_id,
+          pokemon_id,
+          nickname,
+          level,
+          xp,
+          current_hp,
+          bonus_attack,
+          bonus_defense,
+          bonus_speed,
+          pokemon:pokemon (
+            id,
+            name,
+            hp,
+            attack,
+            defense,
+            special_attack,
+            special_defense,
+            speed,
+            sprite_url
+          )
+        `)
+        .eq("id", userPokemonId)
+        .maybeSingle();
+      dbUserPoke = data;
+    }
 
-    const currentLevel = Number(dbUserPoke?.level ?? fallbackLevel);
+    // Fallback lookup if ID not found by UUID
+    if (!dbUserPoke) {
+      const { data } = await supabase
+        .from("user_pokemon")
+        .select(`
+          id,
+          user_id,
+          pokemon_id,
+          nickname,
+          level,
+          xp,
+          current_hp,
+          bonus_attack,
+          bonus_defense,
+          bonus_speed,
+          pokemon:pokemon (
+            id,
+            name,
+            hp,
+            attack,
+            defense,
+            special_attack,
+            special_defense,
+            speed,
+            sprite_url
+          )
+        `)
+        .eq("user_id", userId)
+        .eq("is_active", true)
+        .order("acquired_at", { ascending: true })
+        .limit(1)
+        .maybeSingle();
+      dbUserPoke = data;
+    }
+
+    const currentLevel = Math.min(100, Math.max(1, Number(dbUserPoke?.level ?? fallbackLevel ?? 1)));
     const currentXP = Number(dbUserPoke?.xp ?? 0);
     const species = dbUserPoke?.pokemon as any;
     const speciesId = String(dbUserPoke?.pokemon_id || species?.id || "");
@@ -187,7 +282,7 @@ export async function awardBattleProgression(
 
     // Persist new level, XP, and HP in user_pokemon
     if (dbUserPoke?.id) {
-      await supabase
+      const { error: updateErr } = await supabase
         .from("user_pokemon")
         .update({
           level: levelUp.newLevel,
@@ -195,12 +290,19 @@ export async function awardBattleProgression(
           current_hp: newCurrentHp,
         })
         .eq("id", dbUserPoke.id);
+
+      if (updateErr) {
+        console.error(`[Progression] DB update error for ${dbUserPoke.id}:`, updateErr);
+      } else {
+        console.log(`[Progression] Successfully updated ${pokeName}: LV.${currentLevel} -> LV.${levelUp.newLevel} (XP: ${levelUp.remainingXP})`);
+      }
     }
 
     // Check newly unlocked level-up moves
+    const effectiveUpId = dbUserPoke?.id || userPokemonId;
     const unlockedMovesResult = await getUnlockedMoves({
       supabase,
-      userPokemonId,
+      userPokemonId: effectiveUpId,
       speciesId,
       previousLevel: levelUp.previousLevel,
       newLevel: levelUp.newLevel,
@@ -226,25 +328,30 @@ export async function awardBattleProgression(
       }
     }
 
-    // Check evolution eligibility if leveled up
+    // Check evolution eligibility whenever species conditions are met (whether leveled up in this match or already at/above required level)
     let evoResult = { isEligible: false, candidates: [] as any[] };
-    if (levelUp.leveledUp && speciesId) {
+    if (speciesId) {
       evoResult = await checkEvolutionEligibility({
         supabase,
         speciesId,
         currentLevel: levelUp.newLevel,
         userId,
       });
-      // Fill fromPokemonName for display
       evoResult.candidates.forEach((c) => {
         c.fromPokemonName = pokeName;
       });
     }
 
+    const spriteUrl = species?.sprite_url || species?.id || dbUserPoke?.pokemon_id || "25";
+    const pokedexId = species?.id || dbUserPoke?.pokemon_id || "25";
+
     return {
       userId,
-      userPokemonId,
+      userPokemonId: effectiveUpId,
+      pokemonId: pokedexId,
+      spriteUrl,
       pokemonName: pokeName,
+      isBench,
       outcome,
       earnedXP,
       levelUp,
@@ -257,11 +364,87 @@ export async function awardBattleProgression(
     };
   }
 
-  // 6. Process progression for both players in parallel
+  // Award progression to active Pokémon for both players
   const [p1Result, p2Result] = await Promise.all([
-    processPlayerProgression(p1UserId, p1UserPokemonId, p1Outcome, p1EarnedXP, p1Level),
-    processPlayerProgression(p2UserId, p2UserPokemonId, p2Outcome, p2EarnedXP, p2Level),
+    processPlayerProgression(p1UserId, p1UserPokemonId, p1Outcome, p1EarnedXP, p1Level, false),
+    processPlayerProgression(p2UserId, p2UserPokemonId, p2Outcome, p2EarnedXP, p2Level, false),
   ]);
+
+  // Check if a team member entered the field or fought in battle
+  function didPokemonParticipate(member: any, index: number, activeIdx: number): boolean {
+    if (index === 0 || index === activeIdx) return true;
+    if (member?.hasParticipated) return true;
+    const curHp = Number(member?.hp ?? member?.rem_hel ?? 100);
+    const maxHp = Number(member?.max_hp ?? 100);
+    if (curHp < maxHp || member?.is_fainted) return true;
+    if (Array.isArray(member?.moves)) {
+      for (const m of member.moves) {
+        if (m.current_pp != null && m.pp != null && Number(m.current_pp) < Number(m.pp)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  // Also award XP to the rest of the 3-Pokémon deck so the entire team progresses!
+  async function awardTeamMembersXP(
+    userId: string,
+    team: any[],
+    baseEarnedXP: number,
+    outcome: BattleOutcome,
+    activeUpId: string,
+    activeIdx: number
+  ): Promise<PlayerProgressionResult[]> {
+    const benchResults: PlayerProgressionResult[] = [];
+    if (!Array.isArray(team) || team.length <= 1) return benchResults;
+
+    const seenIds = new Set<string>([activeUpId]);
+    for (let i = 0; i < team.length; i++) {
+      const member = team[i];
+      const memberUpId = await resolveUserPokemonId(userId, member);
+      if (memberUpId && !seenIds.has(memberUpId)) {
+        seenIds.add(memberUpId);
+        try {
+          const participated = didPokemonParticipate(member, i, activeIdx);
+          // 100% XP if participated in battle; 75% XP if stayed on bench the whole time!
+          const xpToAward = participated ? baseEarnedXP : Math.floor(baseEarnedXP * 0.75);
+
+          const res = await processPlayerProgression(
+            userId,
+            memberUpId,
+            outcome,
+            xpToAward,
+            Number(member.level ?? 1),
+            !participated
+          );
+          benchResults.push(res);
+        } catch (err) {
+          console.warn("[Progression] Bench member progression error:", err);
+        }
+      }
+    }
+    return benchResults;
+  }
+
+  let p1Bench: PlayerProgressionResult[] = [];
+  let p2Bench: PlayerProgressionResult[] = [];
+  try {
+    [p1Bench, p2Bench] = await Promise.all([
+      awardTeamMembersXP(p1UserId, u1.team, p1EarnedXP, p1Outcome, p1UserPokemonId, p1ActiveIdx),
+      awardTeamMembersXP(p2UserId, u2.team, p2EarnedXP, p2Outcome, p2UserPokemonId, p2ActiveIdx),
+    ]);
+  } catch (teamProgErr) {
+    console.warn("[Progression] Team XP award notice:", teamProgErr);
+  }
+
+  const p1ActiveClean = { ...p1Result };
+  delete (p1ActiveClean as any).teamProgression;
+  p1Result.teamProgression = [p1ActiveClean, ...p1Bench];
+
+  const p2ActiveClean = { ...p2Result };
+  delete (p2ActiveClean as any).teamProgression;
+  p2Result.teamProgression = [p2ActiveClean, ...p2Bench];
 
   const betAmount = Number(battleState.coin_bet || battleState.betAmount || 10);
   const settlementTimestamp = new Date().toISOString();
@@ -278,14 +461,26 @@ export async function awardBattleProgression(
       [p1UserId]: p1Result,
       [p2UserId]: p2Result,
     },
-  };
+    userProgression: {
+      [p1UserId]: p1Result,
+      [p2UserId]: p2Result,
+    },
+  } as any;
 
   // 7. Store in in-memory cache and Redis to guarantee zero duplicate reward processing
   memorySettledBattles.set(roomId, finalSettlement);
 
   if (redisClient) {
     try {
-      await redisClient.setex(lockKey, 86400, JSON.stringify(finalSettlement));
+      const seen = new WeakSet();
+      const serialized = JSON.stringify(finalSettlement, (key, value) => {
+        if (typeof value === "object" && value !== null) {
+          if (seen.has(value)) return undefined;
+          seen.add(value);
+        }
+        return value;
+      });
+      await redisClient.setex(lockKey, 86400, serialized);
     } catch (redisErr) {
       console.warn("[Progression] Redis setex error:", redisErr);
     }

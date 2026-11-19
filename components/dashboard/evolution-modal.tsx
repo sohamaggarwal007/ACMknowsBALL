@@ -35,9 +35,14 @@ export default function EvolutionModal({
         }),
       });
 
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || json.message || "Evolution failed");
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json.success === false) {
+        const errorMsg =
+          json.error?.message ||
+          (typeof json.error === "string" ? json.error : null) ||
+          json.message ||
+          "Evolution failed";
+        throw new Error(errorMsg);
       }
 
       setEvolved(true);
@@ -48,7 +53,13 @@ export default function EvolutionModal({
         );
       }, 1600);
     } catch (err: any) {
-      setError(err.message || "Failed to evolve Pokémon.");
+      const displayMsg =
+        typeof err === "string"
+          ? err
+          : err?.message && err.message !== "[object Object]"
+          ? err.message
+          : "Failed to evolve Pokémon.";
+      setError(displayMsg);
       setIsEvolving(false);
     }
   };

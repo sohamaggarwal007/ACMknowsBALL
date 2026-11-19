@@ -27,10 +27,10 @@ export function calculatePokemonStats(
   level: number,
   bonuses?: StatBonuses
 ): CalculatedStats {
-  const lvl = Math.min(MAX_POKEMON_LEVEL, Math.max(1, Math.floor(level || 1)));
-  const scale = 1 + (lvl - 1) * 0.02;
+  const lvl = Math.min(MAX_POKEMON_LEVEL, Math.max(1, Math.floor(level ?? 1)));
+  const scale = 1 + lvl * 0.02;
 
-  const maxHp = Math.floor(Number(base.hp || 50) * scale) + (lvl - 1);
+  const maxHp = Math.floor(Number(base.hp || 50) * scale) + lvl;
   const attack = Math.floor(Number(base.attack || 50) * scale) + Number(bonuses?.bonus_attack || 0);
   const defense = Math.floor(Number(base.defense || 50) * scale) + Number(bonuses?.bonus_defense || 0);
   const spAtk = Number(base.special_attack ?? base.attack ?? 50);

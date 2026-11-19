@@ -7,3 +7,4 @@ export * from "./pokemon-battle-stage";
 export * from "./battle-actions";
 export * from "./battle-bench-drawer";
 export * from "./battle-forfeit-modal";
+export * from "./battle-summary-modal";

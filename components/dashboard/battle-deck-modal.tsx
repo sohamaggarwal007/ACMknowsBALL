@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import PokemonSprite from "@/components/ui/pokemon-sprite";
 import PixelButton from "@/components/ui/pixel-button";
 import type { UserPokemonRecord } from "@/lib/services/pokemon.service";
+import { getRequiredXP } from "@/lib/progression/getRequiredXP";
 
 interface BattleDeckModalProps {
   isOpen: boolean;
@@ -257,10 +258,35 @@ export default function BattleDeckModal({
                     </span>
 
                     <div className="flex items-center gap-2 text-[10px] font-bold text-[#fef3c7]/80 mt-1">
-                      <span>LV. {poke.level}</span>
+                      <span>LV. {Math.min(100, Math.max(1, poke.level != null ? Number(poke.level) : 1))}</span>
                       <span>•</span>
                       <span>HP {poke.current_hp}</span>
                     </div>
+
+                    {/* EXP Progress Bar */}
+                    {(() => {
+                      const pLvl = Math.min(100, Math.max(1, poke.level != null ? Number(poke.level) : 1));
+                      const isMaxLvl = pLvl >= 100;
+                      const reqXp = getRequiredXP(pLvl);
+                      const xpWidth = isMaxLvl ? 100 : Math.min(100, Math.max(0, ((poke.xp || 0) / Math.max(1, reqXp)) * 100));
+
+                      return (
+                        <div className="w-full mt-1.5 px-1 space-y-0.5">
+                          <div className="flex justify-between items-center text-[8px] font-black text-[#fef3c7]/75">
+                            <span className="text-[#38bdf8]">EXP</span>
+                            <span className="font-mono">
+                              {isMaxLvl ? "MAX LEVEL" : `${poke.xp || 0} / ${reqXp} XP`}
+                            </span>
+                          </div>
+                          <div className="w-full bg-black/60 rounded-full h-1.5 border border-black overflow-hidden p-[0.5px]">
+                            <div
+                              className="h-full bg-linear-to-r from-[#38bdf8] to-[#818cf8] rounded-full transition-all duration-300"
+                              style={{ width: `${xpWidth}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     {/* Types */}
                     <div className="flex items-center gap-1 mt-1.5">

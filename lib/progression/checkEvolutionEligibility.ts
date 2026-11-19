@@ -24,39 +24,67 @@ export async function checkEvolutionEligibility(
 ): Promise<EvolutionEligibilityResult> {
   const { supabase, speciesId, currentLevel, userId, triggerItemId } = params;
 
-  // 1. Fetch all evolutions starting from this species
-  const { data: evolutions, error: evoError } = await supabase
+  // 1. Fetch all evolutions starting from this species directly without fragile PostgREST joins
+  const { data: rawEvos, error: rawEvosErr } = await supabase
     .from("pokemon_evolutions")
-    .select(`
-      id,
-      from_pokemon_id,
-      to_pokemon_id,
-      to_pokemon:pokemon!pokemon_evolutions_to_pokemon_id_fkey (
-        id,
-        name,
-        hp,
-        attack,
-        defense,
-        speed,
-        sprite_url
-      ),
-      conditions:evolution_conditions (
-        id,
-        condition_type,
-        condition_value,
-        condition_group,
-        required_item_id,
-        item:items (
-          id,
-          name,
-          category,
-          evolution_item
-        )
-      )
-    `)
+    .select("id, from_pokemon_id, to_pokemon_id")
     .eq("from_pokemon_id", speciesId);
 
-  if (evoError || !evolutions || evolutions.length === 0) {
+  if (rawEvosErr) {
+    console.error("[Evolution] rawEvos query error:", rawEvosErr);
+  }
+
+  if (!rawEvos || rawEvos.length === 0) {
+    return { isEligible: false, candidates: [] };
+  }
+
+  const evoIds = rawEvos.map((e) => e.id);
+  const targetPokeIds = rawEvos.map((e) => e.to_pokemon_id);
+
+  const [{ data: targetPokes, error: pErr }, { data: rawConds, error: cErr }] = await Promise.all([
+    supabase
+      .from("pokemon")
+      .select("id, name, hp, attack, defense, speed, sprite_url")
+      .in("id", targetPokeIds),
+    supabase
+      .from("evolution_conditions")
+      .select("id, evolution_id, condition_type, condition_value, condition_group, required_item_id")
+      .in("evolution_id", evoIds),
+  ]);
+
+  if (pErr) console.error("[Evolution] targetPokes query error:", pErr);
+  if (cErr) console.error("[Evolution] rawConds query error:", cErr);
+
+  // If any condition requires an item, fetch items directly
+  const neededItemIds = Array.from(new Set((rawConds || []).map((c: any) => c.required_item_id).filter(Boolean)));
+  let itemsMap = new Map<string, any>();
+  if (neededItemIds.length > 0) {
+    const { data: itemsData, error: itErr } = await supabase
+      .from("items")
+      .select("id, name, category, evolution_item")
+      .in("id", neededItemIds);
+    if (itErr) console.error("[Evolution] items query error:", itErr);
+    itemsMap = new Map((itemsData || []).map((it: any) => [String(it.id), it]));
+  }
+
+  const pokeMap = new Map((targetPokes || []).map((p: any) => [String(p.id), p]));
+  const condsMap = new Map<string, any[]>();
+  for (const c of rawConds || []) {
+    const eid = String(c.evolution_id);
+    if (!condsMap.has(eid)) condsMap.set(eid, []);
+    condsMap.get(eid)!.push({
+      ...c,
+      item: c.required_item_id ? itemsMap.get(String(c.required_item_id)) : null,
+    });
+  }
+
+  const evolutionsList = rawEvos.map((e) => ({
+    ...e,
+    to_pokemon: pokeMap.get(String(e.to_pokemon_id)),
+    conditions: condsMap.get(String(e.id)) || [],
+  }));
+
+  if (evolutionsList.length === 0) {
     return { isEligible: false, candidates: [] };
   }
 
@@ -75,7 +103,7 @@ export async function checkEvolutionEligibility(
   // 3. Evaluate each evolution candidate
   const eligibleCandidates: EvolutionCandidate[] = [];
 
-  for (const evo of evolutions as any[]) {
+  for (const evo of evolutionsList as any[]) {
     const toPokemon = evo.to_pokemon;
     if (!toPokemon) continue;
 

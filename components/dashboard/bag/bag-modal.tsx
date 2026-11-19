@@ -5,6 +5,7 @@ import { sfx } from "../shared/sound-effects";
 import BagPokemonCard from "./bag-pokemon-card";
 import BagItemCard from "./bag-item-card";
 import UseItemModal from "./use-item-modal";
+import EvolutionModal from "../evolution-modal";
 import {
   BagTab,
   UserOwnedPokemon,
@@ -34,6 +35,9 @@ export default function BagModal({
 
   // Target selection modal when using an item
   const [usingItem, setUsingItem] = useState<UserOwnedItem | null>(null);
+
+  // Direct evolution modal from bag
+  const [evolvingPokemon, setEvolvingPokemon] = useState<UserOwnedPokemon | null>(null);
 
   // Toast feedback
   const [toastMessage, setToastMessage] = useState<string>("Trainer Bag Ready");
@@ -114,9 +118,14 @@ export default function BagModal({
         }),
       });
 
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.success) {
-        throw new Error(json.error?.message || json.error || "Failed to use item");
+        throw new Error(
+          json.error?.message ||
+          (typeof json.error === "string" ? json.error : null) ||
+          json.message ||
+          "Failed to use item"
+        );
       }
 
       sfx.playBuySuccess();
@@ -298,7 +307,11 @@ export default function BagModal({
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3.5 sm:gap-4">
                       {inventoryPokemon.map((poke) => (
-                        <BagPokemonCard key={poke.id} poke={poke} />
+                        <BagPokemonCard
+                          key={poke.id}
+                          poke={poke}
+                          onEvolve={(p) => setEvolvingPokemon(p)}
+                        />
                       ))}
                     </div>
                   )}
@@ -372,6 +385,21 @@ export default function BagModal({
         onSelectTarget={handleUseItemOnPokemon}
         onCancel={() => setUsingItem(null)}
       />
+
+      {/* Direct In-Bag Evolution Confirmation Modal */}
+      {evolvingPokemon && evolvingPokemon.evolutionCandidate && (
+        <EvolutionModal
+          userPokemonId={evolvingPokemon.id}
+          candidate={evolvingPokemon.evolutionCandidate}
+          onEvolutionComplete={(name) => {
+            setEvolvingPokemon(null);
+            showToast(`🎉 Congratulations! Your Pokémon evolved into ${name}!`);
+            loadInventory();
+            if (onInventoryChanged) onInventoryChanged();
+          }}
+          onDecline={() => setEvolvingPokemon(null)}
+        />
+      )}
     </div>
   );
 }

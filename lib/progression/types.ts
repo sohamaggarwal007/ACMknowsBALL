@@ -56,6 +56,9 @@ export interface PlayerProgressionResult {
   userId: string;
   userPokemonId: string;
   pokemonName: string;
+  pokemonId?: string | number;
+  spriteUrl?: string | number;
+  isBench?: boolean;
   outcome: BattleOutcome;
   earnedXP: number;
   levelUp: LevelUpResult;
@@ -65,6 +68,7 @@ export interface PlayerProgressionResult {
   newMovesAutoEquipped: UnlockedMove[];
   pendingMoveReplacements: UnlockedMove[];
   evolution: EvolutionEligibilityResult;
+  teamProgression?: PlayerProgressionResult[];
 }
 
 export interface BattleSettlementResult {

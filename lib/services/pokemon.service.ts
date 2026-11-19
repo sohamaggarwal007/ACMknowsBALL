@@ -453,11 +453,78 @@ export async function getUserTeam(
 	const seenSpecies = new Set<string>();
 	const uniqueRows: any[] = [];
 	for (const row of rows) {
+		// Ensure minimum level is 1 and capped at 100
+		let safeLvl = Math.min(100, Math.max(1, Number(row.level != null ? row.level : 1)));
+		if (row.level !== safeLvl) {
+			supabase.from("user_pokemon").update({ level: safeLvl }).eq("id", row.id).then(() => {}).catch(() => {});
+			row.level = safeLvl;
+		}
+
 		const key = String(row.pokemon_id);
 		if (!seenSpecies.has(key)) {
 			seenSpecies.add(key);
 			uniqueRows.push(row);
 			if (uniqueRows.length >= 3) break;
+		}
+	}
+
+	// Fetch natural level_up moves to identify and cleanse any erroneously taught TM moves
+	const speciesIds = Array.from(new Set(uniqueRows.map((r: any) => String(r.pokemon_id))));
+	if (speciesIds.length > 0) {
+		const { data: naturalMovesData } = await supabase
+			.from("pokemon_attacks")
+			.select("pokemon_id, attack_id, unlock_level, learn_method, attacks(id, name, pp, damage, accuracy, category, type_id)")
+			.in("pokemon_id", speciesIds)
+			.eq("learn_method", "level_up");
+
+		const naturalAttackIdsBySpecies = new Map<string, Set<string>>();
+		const naturalMovesBySpecies = new Map<string, any[]>();
+		for (const nm of naturalMovesData || []) {
+			const sId = String(nm.pokemon_id);
+			if (!naturalAttackIdsBySpecies.has(sId)) {
+				naturalAttackIdsBySpecies.set(sId, new Set());
+				naturalMovesBySpecies.set(sId, []);
+			}
+			naturalAttackIdsBySpecies.get(sId)!.add(String(nm.attack_id));
+			naturalMovesBySpecies.get(sId)!.push(nm);
+		}
+
+		for (const row of uniqueRows) {
+			const userMoves = movesByUpId[row.id] || [];
+			const sId = String(row.pokemon_id);
+			const validSet = naturalAttackIdsBySpecies.get(sId);
+			const hasInvalidMove = validSet && (userMoves.length === 0 || userMoves.some((m: any) => !validSet.has(String(m.attack_id))));
+
+			if (hasInvalidMove && naturalMovesBySpecies.has(sId)) {
+				const availableNatural = (naturalMovesBySpecies.get(sId) || [])
+					.filter((m: any) => (m.unlock_level || 0) <= Math.max(1, Number(row.level || 1)))
+					.sort((a: any, b: any) => (b.unlock_level || 0) - (a.unlock_level || 0))
+					.slice(0, 4);
+
+				if (availableNatural.length > 0) {
+					availableNatural.sort((a: any, b: any) => (a.unlock_level || 0) - (b.unlock_level || 0));
+
+					// Re-assign in DB
+					supabase.from("user_pokemon_moves").delete().eq("user_pokemon_id", row.id).then(async () => {
+						const toInsert = availableNatural.map((sn: any, idx: number) => ({
+							user_pokemon_id: row.id,
+							attack_id: sn.attack_id,
+							slot: idx + 1,
+							current_pp: sn.attacks?.pp ?? 20,
+						}));
+						await supabase.from("user_pokemon_moves").insert(toInsert);
+					}).catch(() => {});
+
+					// Update in-memory
+					movesByUpId[row.id] = availableNatural.map((sn: any, idx: number) => ({
+						user_pokemon_id: row.id,
+						attack_id: sn.attack_id,
+						slot: idx + 1,
+						current_pp: sn.attacks?.pp ?? 20,
+						attacks: sn.attacks,
+					}));
+				}
+			}
 		}
 	}
 
@@ -490,8 +557,8 @@ export async function getUserTeam(
 			pokemon_id: row.pokemon_id,
 			name: cleanName,
 			nickname: row.nickname,
-			level: row.level ?? 1,
-			xp: row.xp ?? 0,
+			level: Math.min(100, Math.max(1, Number(row.level != null ? row.level : 1))),
+			xp: Math.max(0, Number(row.xp != null ? row.xp : 0)),
 			is_active: Boolean(row.is_active),
 			current_hp: row.current_hp ?? poke?.hp ?? 100,
 			acquired_at: row.acquired_at,
@@ -665,8 +732,8 @@ export async function getUserDeck(
 			pokemon_id: row.pokemon_id,
 			name: cleanName,
 			nickname: row.nickname,
-			level: row.level ?? 1,
-			xp: row.xp ?? 0,
+			level: Math.min(100, Math.max(1, Number(row.level != null ? row.level : 1))),
+			xp: Math.max(0, Number(row.xp != null ? row.xp : 0)),
 			is_active: Boolean(row.is_active),
 			current_hp: row.current_hp ?? poke?.hp ?? 100,
 			acquired_at: row.acquired_at,

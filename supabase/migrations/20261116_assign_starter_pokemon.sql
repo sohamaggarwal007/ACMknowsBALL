@@ -82,6 +82,7 @@ begin
   join public.attacks a on a.id = pa.attack_id
   where pa.pokemon_id = p_pokemon_id
     and pa.unlock_level <= 1
+    and pa.learn_method = 'level_up'
   order by pa.unlock_level asc, pa.attack_id asc
   limit 4;
 

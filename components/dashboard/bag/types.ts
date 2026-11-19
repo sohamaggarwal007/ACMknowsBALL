@@ -1,5 +1,27 @@
 export type BagTab = "pokemon" | "items";
 
+export interface UserOwnedPokemonMove {
+  attack_id: string;
+  slot: number;
+  current_pp: number;
+  pp: number;
+  name: string;
+  damage: number;
+  accuracy: number;
+  category: string;
+  type: string;
+  priority?: number;
+}
+
+export interface UserOwnedPokemonStats {
+  maxHp: number;
+  attack: number;
+  defense: number;
+  special_attack: number;
+  special_defense: number;
+  speed: number;
+}
+
 export interface UserOwnedPokemon {
   id: string;
   user_id?: string;
@@ -9,14 +31,25 @@ export interface UserOwnedPokemon {
   xp?: number;
   is_active: boolean;
   current_hp: number;
+  bonus_attack?: number;
+  bonus_defense?: number;
+  bonus_speed?: number;
+  canEvolve?: boolean;
+  evolutionCandidate?: any;
+  stats?: UserOwnedPokemonStats;
+  moves?: UserOwnedPokemonMove[];
   pokemon?: {
     id: string;
     name: string;
     hp: number;
     attack: number;
     defense: number;
+    special_attack?: number;
+    special_defense?: number;
     speed: number;
     sprite_url: number | string;
+    type1?: string;
+    type2?: string;
   };
 }
 

@@ -44,13 +44,24 @@ export default function MoveLearnModal({
         }),
       });
 
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || json.message || "Failed to learn move");
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json.success === false) {
+        const errorMsg =
+          json.error?.message ||
+          (typeof json.error === "string" ? json.error : null) ||
+          json.message ||
+          "Failed to learn move";
+        throw new Error(errorMsg);
       }
       onComplete();
     } catch (err: any) {
-      setError(err.message || "Failed to learn move");
+      const displayMsg =
+        typeof err === "string"
+          ? err
+          : err?.message && err.message !== "[object Object]"
+          ? err.message
+          : "Failed to learn move";
+      setError(displayMsg);
       setIsSubmitting(false);
     }
   };

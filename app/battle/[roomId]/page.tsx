@@ -10,6 +10,7 @@ import {
   BattleCallout,
   BattleBenchDrawer,
   BattleForfeitModal,
+  BattleSummaryModal,
   resolvePokedexId,
   resolveCleanName,
   BattleState,
@@ -20,6 +21,7 @@ import {
 import { connectSocket, getSocket, disconnectSocket } from "@/lib/socket";
 import EvolutionModal from "@/components/dashboard/evolution-modal";
 import MoveLearnModal from "@/components/dashboard/move-learn-modal";
+import { getRequiredXP } from "@/lib/progression/getRequiredXP";
 
 export default function BattleArenaPage() {
   const params = useParams();
@@ -39,6 +41,7 @@ export default function BattleArenaPage() {
 
   // Progression & Evolution Modals
   const [settlementData, setSettlementData] = useState<any>(null);
+  const [showSummaryModal, setShowSummaryModal] = useState<boolean>(true);
   const [showEvolutionModal, setShowEvolutionModal] = useState<boolean>(false);
   const [showMoveLearnModal, setShowMoveLearnModal] = useState<boolean>(false);
 
@@ -48,7 +51,7 @@ export default function BattleArenaPage() {
   const [disconnectTimeLeft, setDisconnectTimeLeft] = useState<number>(60);
 
   // Auto-redirect countdown when battle is finished
-  const [returnCountdown, setReturnCountdown] = useState<number>(5);
+  const [returnCountdown, setReturnCountdown] = useState<number>(15);
 
   // Animations & Floating damage popups
   const [attackingSide, setAttackingSide] = useState<"player" | "opponent" | null>(null);
@@ -184,17 +187,34 @@ export default function BattleArenaPage() {
   }, [isFinished, showEvolutionModal, showMoveLearnModal]);
 
   // Evolution & Move Learn progression popup triggers
-  const myProgression = settlementData?.userProgression?.[currentUserId] || battleState?.progression?.[currentUserId];
+  const myProgression =
+    settlementData?.players?.[currentUserId] ||
+    settlementData?.userProgression?.[currentUserId] ||
+    battleState?.progression?.players?.[currentUserId] ||
+    battleState?.progression?.userProgression?.[currentUserId] ||
+    battleState?.progression?.[currentUserId];
+
+  const pendingEvoMember =
+    myProgression?.evolution?.candidates?.length > 0
+      ? myProgression
+      : Array.isArray(myProgression?.teamProgression)
+      ? myProgression.teamProgression.find(
+          (m: any) => m?.evolution?.candidates?.length > 0
+        )
+      : null;
+
+  const hasAnyPendingEvolution = Boolean(pendingEvoMember?.evolution?.candidates?.length > 0);
 
   useEffect(() => {
-    if (myProgression) {
-      if (myProgression.evolution?.candidates?.length > 0) {
+    // When summary modal is closed or completed, transition to evolution or move replacement
+    if (!showSummaryModal && (myProgression || pendingEvoMember)) {
+      if (pendingEvoMember?.evolution?.candidates?.length > 0) {
         setShowEvolutionModal(true);
-      } else if (myProgression.pendingMoveReplacements?.length > 0) {
+      } else if (myProgression?.pendingMoveReplacements?.length > 0) {
         setShowMoveLearnModal(true);
       }
     }
-  }, [myProgression]);
+  }, [showSummaryModal, myProgression, pendingEvoMember]);
 
   // 3. Real-time Countdown Timer Synchronizer
   useEffect(() => {
@@ -673,10 +693,10 @@ export default function BattleArenaPage() {
   const oppPoke = oppTeam[oppActiveIndex] || oppUser?.poke || {};
 
   const myPokeName = resolveCleanName(myPoke, myUser?.gameTag || "POKÉMON").toUpperCase();
-  const myLevel = myPoke.level || 5;
+  const myLevel = Math.min(100, Math.max(1, Number(myPoke.level || 1)));
 
   const oppPokeName = resolveCleanName(oppPoke, oppUser?.gameTag || "OPPONENT").toUpperCase();
-  const oppLevel = oppPoke.level || 5;
+  const oppLevel = Math.min(100, Math.max(1, Number(oppPoke.level || 1)));
 
   const serverMyHp = Math.max(0, Number(myPoke.hp ?? myPoke.rem_hel ?? 100));
   const myMaxHp = Math.max(1, Number(myPoke.max_hp ?? myPoke.hp ?? 100));
@@ -834,6 +854,8 @@ export default function BattleArenaPage() {
               maxHp={myMaxHp}
               hpPct={myHpPct}
               gameTag={myUser?.gameTag || "YOU"}
+              xp={Number(myPoke.xp || 0)}
+              xpToNextLevel={getRequiredXP(myLevel)}
               team={myTeam}
               activePokemonIndex={myActiveIndex}
               isFainted={isMyFainted || myHp <= 0}
@@ -860,6 +882,9 @@ export default function BattleArenaPage() {
             isDraw={battleState.isDraw}
             finishReason={battleState.finishReason}
             coinBet={coinBet}
+            earnedXP={myProgression?.earnedXP}
+            leveledUp={myProgression?.levelUp?.leveledUp}
+            newLevel={myProgression?.levelUp?.newLevel}
             returnCountdown={returnCountdown}
             onReturnToDashboard={handleReturnToDashboard}
             moves={myMoves}
@@ -899,11 +924,31 @@ export default function BattleArenaPage() {
         onCancel={() => setIsForfeitModalOpen(false)}
       />
 
+      {/* End-Game Team EXP & Level-Up Summary Modal */}
+      {showFinishedBanner && showSummaryModal && (
+        <BattleSummaryModal
+          isOpen={true}
+          isWinner={isWinner}
+          isDraw={battleState.isDraw}
+          finishReason={battleState.finishReason}
+          coinBet={coinBet}
+          progression={myProgression}
+          myTeam={myTeam}
+          returnCountdown={returnCountdown}
+          hasPendingEvolution={hasAnyPendingEvolution}
+          onContinueToEvolution={() => {
+            setShowSummaryModal(false);
+            setShowEvolutionModal(true);
+          }}
+          onReturnToDashboard={handleReturnToDashboard}
+        />
+      )}
+
       {/* Evolution Confirmation Modal */}
-      {showEvolutionModal && myProgression?.evolution?.candidates?.[0] && (
+      {showEvolutionModal && pendingEvoMember?.evolution?.candidates?.[0] && (
         <EvolutionModal
-          userPokemonId={myProgression.userPokemonId}
-          candidate={myProgression.evolution.candidates[0]}
+          userPokemonId={pendingEvoMember.userPokemonId}
+          candidate={pendingEvoMember.evolution.candidates[0]}
           onEvolutionComplete={(name, newSprite) => {
             setShowEvolutionModal(false);
             setBattleState((curr) => {

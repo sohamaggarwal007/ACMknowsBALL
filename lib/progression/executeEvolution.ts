@@ -114,10 +114,18 @@ export async function executeEvolution(
   });
 
   const matchingCandidate = eligibility.candidates.find(
-    (c) => c.toPokemonId === targetPokemonId
+    (c) => String(c.toPokemonId).toLowerCase() === String(targetPokemonId).toLowerCase()
   );
 
   if (!eligibility.isEligible || !matchingCandidate) {
+    console.error("[Evolution Failure Details]", {
+      currentSpeciesId,
+      currentLevel,
+      targetPokemonId,
+      isEligible: eligibility.isEligible,
+      candidateCount: eligibility.candidates.length,
+      candidates: eligibility.candidates,
+    });
     throw new BadRequestError(
       `Evolution conditions not met to evolve ${currentSpecies?.name?.toUpperCase() || "Pokémon"} into ${targetSpecies.name?.toUpperCase() || "target"}.`
     );

@@ -11,6 +11,9 @@ interface BattleActionsProps {
   isDraw?: boolean;
   finishReason?: string;
   coinBet: number;
+  earnedXP?: number;
+  leveledUp?: boolean;
+  newLevel?: number;
   returnCountdown: number;
   onReturnToDashboard: () => void;
   moves: BattleMove[];
@@ -35,6 +38,9 @@ export function BattleActions({
   isDraw,
   finishReason,
   coinBet,
+  earnedXP,
+  leveledUp,
+  newLevel,
   returnCountdown,
   onReturnToDashboard,
   moves,
@@ -80,12 +86,19 @@ export function BattleActions({
               ? "DEFEAT! YOU FORFEITED"
               : "DEFEAT! YOUR TEAM FAINTED"}
           </div>
-          <div className="text-xs font-bold text-[#fef3c7]">
-            {isDraw
-              ? "Your coins were safely retained."
-              : isWinner
-              ? `You won ${coinBet} coins!`
-              : `You lost ${coinBet} coins.`}
+          <div className="text-xs font-bold text-[#fef3c7] space-y-1">
+            <div>
+              {isDraw
+                ? "Your coins were safely retained."
+                : isWinner
+                ? `You won ${coinBet} coins!`
+                : `You lost ${coinBet} coins.`}
+            </div>
+            {earnedXP ? (
+              <div className="text-xs sm:text-sm font-black text-[#38bdf8] animate-pulse">
+                +{earnedXP} EXP GAINED! {leveledUp ? `🎉 LEVEL UP! Reached LV. ${newLevel}!` : ""}
+              </div>
+            ) : null}
           </div>
           <div className="pt-1">
             <button

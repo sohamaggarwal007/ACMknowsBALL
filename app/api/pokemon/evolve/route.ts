@@ -2,7 +2,7 @@ import { apiHandler, requireAuth, BadRequestError } from "@/lib/api";
 import { executeEvolution } from "@/lib/progression";
 
 export const POST = apiHandler(async (request: Request) => {
-  const { supabase, user } = await requireAuth();
+  const { user, adminSupabase, supabase } = await requireAuth();
   const body = await request.json().catch(() => ({}));
   const { userPokemonId, targetPokemonId, itemId } = body;
 
@@ -11,7 +11,7 @@ export const POST = apiHandler(async (request: Request) => {
   }
 
   const result = await executeEvolution({
-    supabase,
+    supabase: adminSupabase || supabase,
     userId: user.id,
     userPokemonId,
     targetPokemonId,

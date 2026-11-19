@@ -11,6 +11,8 @@ interface BattleHudProps {
   maxHp: number;
   hpPct: number;
   gameTag: string;
+  xp?: number;
+  xpToNextLevel?: number;
   isReady?: boolean;
   readyLabel?: string;
   isFainted?: boolean;
@@ -26,6 +28,8 @@ export function BattleHud({
   maxHp,
   hpPct,
   gameTag,
+  xp,
+  xpToNextLevel,
   isReady,
   readyLabel,
   isFainted = false,
@@ -46,7 +50,7 @@ export function BattleHud({
             </span>
           )}
         </div>
-        <span className="text-xs font-black text-gray-700">Lv.{level}</span>
+        <span className="text-xs font-black text-gray-700">Lv.{Math.min(100, Math.max(1, level))}</span>
       </div>
 
       {/* HP Bar */}
@@ -61,6 +65,36 @@ export function BattleHud({
           />
         </div>
       </div>
+
+      {/* EXP Bar (If XP data available) */}
+      {level >= 100 ? (
+        <div className="flex items-center gap-1.5 bg-black px-1 py-0.5 border border-black mt-1">
+          <span className="text-[8px] font-black bg-[#38bdf8] text-black px-1">
+            EXP
+          </span>
+          <div className="flex-1 bg-[#1e293b] h-1.5 p-[0.5px] overflow-hidden">
+            <div className="h-full bg-linear-to-r from-[#38bdf8] to-[#818cf8] w-full" />
+          </div>
+          <span className="text-[8px] font-mono font-bold text-[#38bdf8]">
+            MAX
+          </span>
+        </div>
+      ) : xpToNextLevel && xpToNextLevel > 0 ? (
+        <div className="flex items-center gap-1.5 bg-black px-1 py-0.5 border border-black mt-1">
+          <span className="text-[8px] font-black bg-[#38bdf8] text-black px-1">
+            EXP
+          </span>
+          <div className="flex-1 bg-[#1e293b] h-1.5 p-[0.5px] overflow-hidden">
+            <div
+              className="h-full bg-linear-to-r from-[#38bdf8] to-[#818cf8] transition-all duration-300"
+              style={{ width: `${Math.min(100, Math.max(0, ((xp || 0) / xpToNextLevel) * 100))}%` }}
+            />
+          </div>
+          <span className="text-[8px] font-mono font-bold text-gray-300">
+            {xp || 0}/{xpToNextLevel}
+          </span>
+        </div>
+      ) : null}
 
       <div className="flex justify-between items-center text-[10px] font-bold text-gray-700 mt-1">
         <span className="truncate max-w-[120px]">{gameTag}</span>
