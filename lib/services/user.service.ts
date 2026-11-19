@@ -88,3 +88,24 @@ export async function getUserProfile(
 
   return user;
 }
+
+export async function getLeaderboardUsers(
+  supabase: SupabaseClient,
+  limit = 6
+) {
+  const { data, error } = await supabase
+    .from("users")
+    .select("game_tag, score")
+    .order("score", { ascending: false })
+    .limit(limit);
+
+  if (error) {
+    throw handlePostgresError(error);
+  }
+
+  return (data ?? []).map((user, index) => ({
+    rank: index + 1,
+    game_tag: user.game_tag ?? "---",
+    score: Number(user.score ?? 0),
+  }));
+}

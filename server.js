@@ -5,6 +5,7 @@ import { createServer } from "http";
 import { parse } from "url";
 import next from "next";
 import { Server } from "socket.io";
+<<<<<<< Updated upstream
 import { createClient } from "@supabase/supabase-js";
 import {
   redis,
@@ -21,22 +22,16 @@ import {
   processBossAttack,
   getTournamentWinner,
 } from "./lib/boss/index.js";
+=======
+import { setupSocket } from "./server/socketHandlers.js";
+>>>>>>> Stashed changes
 
 const dev = process.env.NODE_ENV !== "production";
 const hostname = process.env.HOSTNAME || "localhost";
 const port = parseInt(process.env.PORT || "3000", 10);
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseKey =
-  process.env.SUPABASE_SERVICE_ROLE_KEY ||
-  process.env.SECRET_KEY ||
-  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
-
 const app = next({ dev, hostname, port });
 const handle = app.getRequestHandler();
-
-const ROUND_TIME_LIMIT_MS = 20000; // 20 seconds per round time limit
 
 app.prepare().then(() => {
   const httpServer = createServer(async (req, res) => {
@@ -59,6 +54,7 @@ app.prepare().then(() => {
     },
   });
 
+<<<<<<< Updated upstream
   // Track socket metadata and active round countdown timers
   const socketUserData = new Map();
   const roomTimers = new Map();
@@ -566,6 +562,10 @@ app.prepare().then(() => {
       await removeBySocketId(socket.id);
     });
   });
+=======
+  // Register all battle & matchmaking socket handlers
+  setupSocket(io);
+>>>>>>> Stashed changes
 
   httpServer.listen(port, () => {
     console.log(`> Ready on http://${hostname}:${port}`);

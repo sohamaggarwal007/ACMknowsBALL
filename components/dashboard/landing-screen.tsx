@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useLogout } from "@/lib/hooks/use-logout";
-import { createClient } from "@/lib/supabase/client";
 import PixelButton from "@/components/ui/pixel-button";
 import PokemonSprite from "@/components/ui/pokemon-sprite";
 import { getPokemonSpriteUrl } from "@/lib/pokemon/sprites";
@@ -24,11 +23,22 @@ interface PlayerProfile {
   team?: UserPokemonRecord[];
 }
 
+export interface ActiveBattleInfo {
+  active: boolean;
+  roomId?: string;
+  betAmount?: number;
+  opponentName?: string;
+  round?: number;
+  disconnectDeadline?: number | null;
+  disconnectedPlayerId?: string | null;
+}
+
 export default function LandingScreen() {
   const router = useRouter();
   const { logout } = useLogout();
 
   const [playerProfile, setPlayerProfile] = useState<PlayerProfile | null>(null);
+  const [activeBattle, setActiveBattle] = useState<ActiveBattleInfo | null>(null);
   const [leaders, setLeaders] = useState<LeaderEntry[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
@@ -48,6 +58,23 @@ export default function LandingScreen() {
         }
       })
       .catch(() => {});
+  }, []);
+
+  const checkActiveBattle = React.useCallback(async () => {
+    try {
+      const res = await fetch("/api/battle/active");
+      if (res.ok) {
+        const json = await res.json();
+        const data = json.data ?? json;
+        if (data?.active && data?.roomId) {
+          setActiveBattle(data);
+        } else {
+          setActiveBattle(null);
+        }
+      }
+    } catch (err) {
+      console.warn("Check active battle error:", err);
+    }
   }, []);
 
   const handleOpenShop = () => {
@@ -121,48 +148,40 @@ export default function LandingScreen() {
   useEffect(() => {
     setIsBetModalOpen(false);
     checkUserStatus();
+    checkActiveBattle();
 
     const onFocus = () => {
       checkUserStatus();
+      checkActiveBattle();
     };
     window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [checkUserStatus]);
+    const interval = setInterval(checkActiveBattle, 5000);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      clearInterval(interval);
+    };
+  }, [checkUserStatus, checkActiveBattle]);
 
-  // Fetch leaderboard from Supabase
+  // Fetch leaderboard from backend API
   useEffect(() => {
     let isCancelled = false;
 
     async function fetchLeaderboard() {
-      const supabase = createClient();
+      try {
+        const res = await fetch("/api/leaderboard");
+        if (!res.ok) {
+          console.error("Leaderboard fetch failed with status:", res.status);
+          return;
+        }
 
-      const { data, error } = await supabase
-        .from("users")
-        .select("game_tag, score")
-        .order("score", { ascending: false })
-        .limit(6);
+        const json = await res.json();
+        if (isCancelled) return;
 
-      if (isCancelled) return;
-
-      if (error) {
-        console.error("Leaderboard error:", {
-          message: error.message,
-          code: error.code,
-          details: error.details,
-          hint: error.hint,
-        });
-        return;
+        const leaderList: LeaderEntry[] = json.data?.leaders ?? json.leaders ?? [];
+        setLeaders(leaderList);
+      } catch (err) {
+        console.error("Leaderboard fetch error:", err);
       }
-
-      const formattedLeaders: LeaderEntry[] = (data ?? []).map(
-        (user, index) => ({
-          rank: index + 1,
-          game_tag: user.game_tag ?? "---",
-          score: Number(user.score ?? 0),
-        })
-      );
-
-      setLeaders(formattedLeaders);
     }
 
     fetchLeaderboard();
@@ -298,6 +317,32 @@ export default function LandingScreen() {
           <div className="w-24 sm:w-44 invisible pointer-events-none" />
         </header>
 
+        {/* Active Battle Rejoin Banner */}
+        {activeBattle?.active && activeBattle.roomId && (
+          <div className="z-30 w-full max-w-xl mx-auto px-4 mt-1 pointer-events-auto">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-[#7f1d1d]/95 border-[3px] border-[#ffe272] rounded-2xl p-3 sm:p-4 shadow-[0_6px_0_#450a0a,0_10px_20px_rgba(0,0,0,0.6)] animate-pulse">
+              <div className="flex items-center gap-3">
+                <span className="text-2xl animate-bounce">⚔️</span>
+                <div className="text-left">
+                  <h3 className="text-xs sm:text-sm font-black text-[#ffe272] uppercase tracking-wider">
+                    BATTLE IN PROGRESS!
+                  </h3>
+                  <p className="text-[11px] font-bold text-white/90">
+                    Ongoing match vs <span className="text-[#ffe272]">{activeBattle.opponentName}</span> (Bet: {activeBattle.betAmount} coins)
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => router.push(`/battle/${activeBattle.roomId}`)}
+                className="w-full sm:w-auto px-5 py-2 bg-[#22c55e] hover:bg-[#16a34a] text-black font-black text-xs uppercase border-2 border-black rounded-xl shadow-[2px_2px_0_#000] cursor-pointer active:translate-x-0.5 active:translate-y-0.5 transition-all"
+              >
+                REJOIN BATTLE &rarr;
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Leaderboard */}
         <Leaderboard leaders={leaders} />
 
@@ -316,7 +361,9 @@ export default function LandingScreen() {
                     className="h-20 w-20 sm:h-24 sm:w-24 drop-shadow-[0_6px_6px_rgba(0,0,0,0.6)]"
                   />
                   <span className="text-[10px] font-black tracking-wider text-[#ffe272] uppercase drop-shadow-[1px_1px_0_#3e1d08] bg-black/40 px-2 py-0.5 rounded-md">
-                    {playerProfile.team[1].nickname || playerProfile.team[1].pokemon.name} LV.{playerProfile.team[1].level}
+                    {playerProfile.team[1].nickname && playerProfile.team[1].nickname !== "null" && playerProfile.team[1].nickname !== "undefined"
+                      ? playerProfile.team[1].nickname
+                      : playerProfile.team[1].pokemon?.name || playerProfile.team[1].name || "POKÉMON"} LV.{playerProfile.team[1].level || 1}
                   </span>
                 </div>
               ) : (
@@ -340,7 +387,9 @@ export default function LandingScreen() {
                     className="h-24 w-24 sm:h-28 sm:w-28 drop-shadow-[0_8px_8px_rgba(0,0,0,0.7)]"
                   />
                   <span className="text-xs font-black tracking-wider text-[#ffe272] uppercase drop-shadow-[1px_1px_0_#3e1d08] bg-black/50 px-2.5 py-0.5 rounded-md">
-                    {playerProfile.team[0].nickname || playerProfile.team[0].pokemon.name} LV.{playerProfile.team[0].level}
+                    {playerProfile.team[0].nickname && playerProfile.team[0].nickname !== "null" && playerProfile.team[0].nickname !== "undefined"
+                      ? playerProfile.team[0].nickname
+                      : playerProfile.team[0].pokemon?.name || playerProfile.team[0].name || "POKÉMON"} LV.{playerProfile.team[0].level || 1}
                   </span>
                 </div>
               ) : (
@@ -364,7 +413,9 @@ export default function LandingScreen() {
                     className="h-20 w-20 sm:h-24 sm:w-24 drop-shadow-[0_6px_6px_rgba(0,0,0,0.6)]"
                   />
                   <span className="text-[10px] font-black tracking-wider text-[#ffe272] uppercase drop-shadow-[1px_1px_0_#3e1d08] bg-black/40 px-2 py-0.5 rounded-md">
-                    {playerProfile.team[2].nickname || playerProfile.team[2].pokemon.name} LV.{playerProfile.team[2].level}
+                    {playerProfile.team[2].nickname && playerProfile.team[2].nickname !== "null" && playerProfile.team[2].nickname !== "undefined"
+                      ? playerProfile.team[2].nickname
+                      : playerProfile.team[2].pokemon?.name || playerProfile.team[2].name || "POKÉMON"} LV.{playerProfile.team[2].level || 1}
                   </span>
                 </div>
               ) : (
@@ -408,7 +459,14 @@ export default function LandingScreen() {
               size="xl"
               disabled={Boolean(tournamentWinner)}
               onClick={() => {
+<<<<<<< Updated upstream
                 if (tournamentWinner) return;
+=======
+                if (activeBattle?.active && activeBattle.roomId) {
+                  router.push(`/battle/${activeBattle.roomId}`);
+                  return;
+                }
+>>>>>>> Stashed changes
                 const teamCount = playerProfile?.team?.length ?? 0;
                 if (teamCount !== 3) {
                   setDeckWarning(
@@ -423,7 +481,11 @@ export default function LandingScreen() {
                 setIsBetModalOpen(true);
               }}
             >
+<<<<<<< Updated upstream
               {tournamentWinner ? "CONCLUDED" : "PLAY"}
+=======
+              {activeBattle?.active ? "REJOIN" : "PLAY"}
+>>>>>>> Stashed changes
             </PixelButton>
           </div>
 
@@ -466,6 +528,8 @@ export default function LandingScreen() {
           userId={playerProfile?.id || ""}
           gameTag={displayName}
           activePokemon={playerProfile?.team?.[0]}
+          team={playerProfile?.team}
+          activeBattle={activeBattle}
         />
 
         {/* Dedicated Poké Market Modal */}

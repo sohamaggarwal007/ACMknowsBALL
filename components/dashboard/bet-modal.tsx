@@ -14,6 +14,13 @@ interface BetModalProps {
   userId: string;
   gameTag: string;
   activePokemon?: UserPokemonRecord;
+  team?: UserPokemonRecord[];
+  activeBattle?: {
+    active: boolean;
+    roomId?: string;
+    betAmount?: number;
+    opponentName?: string;
+  } | null;
 }
 
 const BET_AMOUNTS = [10, 25, 50] as const;
@@ -26,6 +33,8 @@ export default function BetModal({
   userId,
   gameTag,
   activePokemon,
+  team,
+  activeBattle,
 }: BetModalProps) {
   const router = useRouter();
   const [selectedBet, setSelectedBet] = useState<BetAmount>(10);
@@ -50,7 +59,7 @@ export default function BetModal({
     const socket = connectSocket();
     if (!socket) return;
 
-    function handleQueueStatus(data: { status: string; message?: string }) {
+    function handleQueueStatus(data: { status: string; message?: string; roomId?: string }) {
       if (data.status === "QUEUED") {
         setIsSearching(true);
         setStatusMessage(data.message || "Searching for an opponent...");
@@ -58,6 +67,15 @@ export default function BetModal({
       } else if (data.status === "ALREADY_QUEUED") {
         setIsSearching(true);
         setStatusMessage("Already in queue! Waiting for opponent...");
+      } else if (data.status === "ACTIVE_BATTLE_EXISTS") {
+        setIsSearching(false);
+        setErrorMessage(data.message || "Active match in progress! Rejoining...");
+        if (data.roomId) {
+          setTimeout(() => {
+            onClose();
+            router.push(`/battle/${data.roomId}`);
+          }, 1200);
+        }
       } else if (data.status === "IDLE") {
         setIsSearching(false);
         setStatusMessage("");
@@ -138,6 +156,12 @@ export default function BetModal({
       }
     }
 
+    if (activeBattle?.active && activeBattle.roomId) {
+      onClose();
+      router.push(`/battle/${activeBattle.roomId}`);
+      return;
+    }
+
     if (!effectiveUserId || !effectiveGameTag) {
       setErrorMessage("Unable to verify trainer profile. Please reload or sign in again.");
       return;
@@ -158,6 +182,7 @@ export default function BetModal({
       userId: effectiveUserId,
       gameTag: effectiveGameTag,
       pokemon: activePokemon,
+      team: Array.isArray(team) && team.length > 0 ? team : activePokemon ? [activePokemon] : [],
     });
   };
 
@@ -222,8 +247,41 @@ export default function BetModal({
             </div>
           )}
 
-          {/* Match Found State */}
-          {matchFoundData ? (
+          {/* Active Battle In Progress Guard */}
+          {activeBattle?.active && activeBattle.roomId ? (
+            <div className="py-4 flex flex-col items-center gap-3">
+              <div className="w-full rounded-2xl border-[3px] border-[#ffe272] bg-[#7f1d1d]/90 p-4 text-center shadow-lg">
+                <span className="text-2xl animate-bounce block">⚔️</span>
+                <h3 className="text-sm font-black text-[#ffe272] uppercase tracking-wider mt-1">
+                  Active Match in Progress!
+                </h3>
+                <p className="text-xs font-bold text-white/90 mt-1">
+                  You are already in a battle vs <span className="text-[#ffe272]">{activeBattle.opponentName}</span>.
+                </p>
+                <div className="mt-4 flex flex-col gap-2">
+                  <PixelButton
+                    variant="green"
+                    size="md"
+                    className="w-full"
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      router.push(`/battle/${activeBattle.roomId}`);
+                    }}
+                  >
+                    REJOIN BATTLE NOW &rarr;
+                  </PixelButton>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="text-xs font-black text-gray-300 hover:text-white uppercase cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : matchFoundData ? (
             <div className="py-6 flex flex-col items-center gap-3">
               <div
                 className="h-12 w-12 rounded-full border-2 border-[#18242b] animate-spin"

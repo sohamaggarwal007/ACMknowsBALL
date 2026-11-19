@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { handlePostgresError, NotFoundError } from "@/lib/api/errors";
 
+
+
 export interface AssignPokemonParams {
 	userId: string;
 	pokemonId: string;
@@ -470,8 +472,8 @@ export async function getUserTeam(
 				slot: m.slot,
 				pp: maxPp,
 				current_pp: currentPp,
-				name: m.attacks?.name ?? "Tackle",
-				damage: m.attacks?.damage ?? 40,
+				name: m.attacks?.name ?? "",
+				damage: m.attacks?.damage ?? 0,
 				accuracy: m.attacks?.accuracy ?? 100,
 				category: m.attacks?.category ?? "physical",
 				type: m.attacks?.type_id ? typeMap.get(Number(m.attacks.type_id)) || "normal" : "normal",
@@ -479,32 +481,34 @@ export async function getUserTeam(
 			};
 		});
 
+		const moves = formattedMoves;
+		const cleanName = row.nickname?.trim() || poke?.name?.trim() || "Pokémon";
+
 		return {
 			id: row.id,
 			user_id: row.user_id,
 			pokemon_id: row.pokemon_id,
+			name: cleanName,
 			nickname: row.nickname,
 			level: row.level ?? 1,
 			xp: row.xp ?? 0,
 			is_active: Boolean(row.is_active),
 			current_hp: row.current_hp ?? poke?.hp ?? 100,
 			acquired_at: row.acquired_at,
-			pokemon: poke
-				? {
-						id: poke.id,
-						name: poke.name,
-						hp: poke.hp,
-						attack: (poke.attack ?? 50) + (row.bonus_attack ?? 0),
-						defense: (poke.defense ?? 50) + (row.bonus_defense ?? 0),
-						special_attack: poke.special_attack,
-						special_defense: poke.special_defense,
-						speed: (poke.speed ?? 50) + (row.bonus_speed ?? 0),
-						sprite_url: poke.sprite_url,
-						type1: poke.type1_id ? typeMap.get(Number(poke.type1_id)) || null : null,
-						type2: poke.type2_id ? typeMap.get(Number(poke.type2_id)) || null : null,
-				  }
-				: undefined,
-			moves: formattedMoves,
+			pokemon: {
+				id: poke?.id || row.pokemon_id,
+				name: poke?.name || cleanName,
+				hp: poke?.hp ?? (row.current_hp ?? 100),
+				attack: (poke?.attack ?? 50) + (row.bonus_attack ?? 0),
+				defense: (poke?.defense ?? 50) + (row.bonus_defense ?? 0),
+				special_attack: poke?.special_attack ?? 50,
+				special_defense: poke?.special_defense ?? 50,
+				speed: (poke?.speed ?? 50) + (row.bonus_speed ?? 0),
+				sprite_url: poke?.sprite_url || String(row.pokemon_id || 25),
+				type1: poke?.type1_id ? typeMap.get(Number(poke.type1_id)) || "normal" : "normal",
+				type2: poke?.type2_id ? typeMap.get(Number(poke.type2_id)) || null : null,
+			},
+			moves,
 		};
 	});
 }
@@ -643,8 +647,8 @@ export async function getUserDeck(
 				slot: m.slot,
 				pp: maxPp,
 				current_pp: currentPp,
-				name: m.attacks?.name ?? "Tackle",
-				damage: m.attacks?.damage ?? 40,
+				name: m.attacks?.name ?? "",
+				damage: m.attacks?.damage ?? 0,
 				accuracy: m.attacks?.accuracy ?? 100,
 				category: m.attacks?.category ?? "physical",
 				type: m.attacks?.type_id ? typeMap.get(Number(m.attacks.type_id)) || "normal" : "normal",
@@ -652,32 +656,34 @@ export async function getUserDeck(
 			};
 		});
 
+		const moves = formattedMoves;
+		const cleanName = row.nickname?.trim() || poke?.name?.trim() || "Pokémon";
+
 		return {
 			id: row.id,
 			user_id: row.user_id,
 			pokemon_id: row.pokemon_id,
+			name: cleanName,
 			nickname: row.nickname,
 			level: row.level ?? 1,
 			xp: row.xp ?? 0,
 			is_active: Boolean(row.is_active),
 			current_hp: row.current_hp ?? poke?.hp ?? 100,
 			acquired_at: row.acquired_at,
-			pokemon: poke
-				? {
-						id: poke.id,
-						name: poke.name,
-						hp: poke.hp,
-						attack: (poke.attack ?? 50) + (row.bonus_attack ?? 0),
-						defense: (poke.defense ?? 50) + (row.bonus_defense ?? 0),
-						special_attack: poke.special_attack,
-						special_defense: poke.special_defense,
-						speed: (poke.speed ?? 50) + (row.bonus_speed ?? 0),
-						sprite_url: poke.sprite_url,
-						type1: poke.type1_id ? typeMap.get(Number(poke.type1_id)) || null : null,
-						type2: poke.type2_id ? typeMap.get(Number(poke.type2_id)) || null : null,
-				  }
-				: undefined,
-			moves: formattedMoves,
+			pokemon: {
+				id: poke?.id || row.pokemon_id,
+				name: poke?.name || cleanName,
+				hp: poke?.hp ?? (row.current_hp ?? 100),
+				attack: (poke?.attack ?? 50) + (row.bonus_attack ?? 0),
+				defense: (poke?.defense ?? 50) + (row.bonus_defense ?? 0),
+				special_attack: poke?.special_attack ?? 50,
+				special_defense: poke?.special_defense ?? 50,
+				speed: (poke?.speed ?? 50) + (row.bonus_speed ?? 0),
+				sprite_url: poke?.sprite_url || String(row.pokemon_id || 25),
+				type1: poke?.type1_id ? typeMap.get(Number(poke.type1_id)) || "normal" : "normal",
+				type2: poke?.type2_id ? typeMap.get(Number(poke.type2_id)) || null : null,
+			},
+			moves,
 		};
 	});
 }

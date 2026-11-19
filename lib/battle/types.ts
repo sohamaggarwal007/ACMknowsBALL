@@ -26,8 +26,15 @@ export interface BattlePokemon {
   speed: number;
   type1?: string | null;
   type2?: string | null;
-  sprite_url?: string;
+  sprite_url?: string | number;
   moves: BattleMove[];
+  is_fainted?: boolean;
+}
+
+export interface BattleAction {
+  type: "ATTACK" | "SWITCH";
+  moveId?: string;
+  targetIndex?: number;
 }
 
 export interface BattlePlayer {
@@ -35,12 +42,29 @@ export interface BattlePlayer {
   userId: string;
   gameTag: string;
   socketId: string;
-  hp: number;
-  maxHp: number;
-  poke: BattlePokemon;
+  activePokemonIndex: number;
+  team: BattlePokemon[];
+  ready: boolean;
+  selectedAction?: BattleAction | null;
+  // Legacy compatibility getters / fallbacks
+  hp?: number;
+  maxHp?: number;
+  poke?: BattlePokemon;
   pokemon?: any;
-  ready?: boolean;
-  selectedMove?: BattleMove | null;
+}
+
+export interface BattleRoundEvents {
+  round: number;
+  switches?: Array<{
+    playerId: string;
+    fromIndex: number;
+    toIndex: number;
+    fromPokemon: string;
+    toPokemon: string;
+  }>;
+  first?: any;
+  second?: any;
+  forcedSwitchPlayers?: string[];
 }
 
 export interface BattleState {
@@ -50,16 +74,23 @@ export interface BattleState {
   pot: number;
   status: "ACTIVE" | "FINISHED";
   round: number;
-  phase: "SELECTION" | "RESOLVING" | "FINISHED";
-  turn?: string; // Legacy compatibility
+  lastResolvedRound?: number;
+  phase: "SELECTION" | "RESOLVING" | "FORCED_SWITCH" | "FINISHED";
+  turnDeadline?: number | null;
+  forcedSwitchPlayers?: string[];
+  disconnectedPlayerId?: string | null;
+  disconnectDeadline?: number | null;
+  finishReason?: "FAINT" | "FORFEIT" | "ABANDONED" | string;
   winner?: string;
   loser?: string;
+  isDraw?: boolean;
   createdAt?: string | number;
   user1: BattlePlayer;
   user2: BattlePlayer;
   player1?: BattlePlayer;
   player2?: BattlePlayer;
   logs: string[];
+  lastRoundEvents?: BattleRoundEvents | null;
 }
 
 export interface ActionOrderParticipant {
