@@ -1,7 +1,16 @@
-import LandingScreen from "./components/landing-screen";
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import AuthScreen from "@/components/auth/auth-screen";
 
-export default async function Home() {
-  await new Promise((resolve) => setTimeout(resolve, 5000));
+export const metadata: Metadata = {
+  title: "Project Mewtoo | ACM Knows Ball",
+  description: "Sign in to Project Mewtoo - Pokémon Trivia Arena by ACM Thapar",
+};
 
-  return <LandingScreen />;
+export default function Home() {
+  return (
+    <Suspense fallback={null}>
+      <AuthScreen />
+    </Suspense>
+  );
 }
