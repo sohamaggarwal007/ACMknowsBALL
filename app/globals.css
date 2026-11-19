@@ -83,3 +83,75 @@ body {
 .animate-shadow-scale {
   animation: shadow-scale 3s ease-in-out infinite;
 }
+
+/* =========================================================================
+   Battle Keyframe Animations (PvP & Boss Battles)
+   ========================================================================= */
+@keyframes playerLunge {
+  0% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(75px, -45px) scale(1.18); }
+  100% { transform: translate(0, 0) scale(1); }
+}
+
+@keyframes oppLunge {
+  0% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(-75px, 45px) scale(1.18); }
+  100% { transform: translate(0, 0) scale(1); }
+}
+
+@keyframes hitShake {
+  0%, 100% { transform: translate(0, 0); filter: none; }
+  20% { transform: translate(-14px, 8px); filter: brightness(2.4) contrast(1.8); }
+  40% { transform: translate(14px, -8px); filter: brightness(2.4) contrast(1.8); }
+  60% { transform: translate(-10px, 6px); filter: brightness(1.8); }
+  80% { transform: translate(10px, -6px); filter: none; }
+}
+
+@keyframes screenShake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-8px, 6px); }
+  40% { transform: translate(8px, -6px); }
+  60% { transform: translate(-5px, 3px); }
+  80% { transform: translate(5px, -3px); }
+}
+
+@keyframes floatDamage {
+  0% { opacity: 0; transform: translateY(0) scale(0.8); }
+  30% { opacity: 1; transform: translateY(-20px) scale(1.3); }
+  100% { opacity: 0; transform: translateY(-50px) scale(1); }
+}
+
+@keyframes faintSink {
+  0% { transform: translateY(0); opacity: 1; filter: grayscale(0); }
+  50% { transform: translateY(20px); opacity: 0.5; filter: grayscale(0.7); }
+  100% { transform: translateY(50px); opacity: 0; filter: grayscale(1); }
+}
+
+.anim-player-lunge {
+  animation: playerLunge 0.5s ease-out !important;
+}
+
+.anim-opp-lunge {
+  animation: oppLunge 0.5s ease-out !important;
+}
+
+.anim-boss-lunge {
+  animation: oppLunge 0.5s ease-out !important;
+}
+
+.anim-hit-shake {
+  animation: hitShake 0.4s ease-out !important;
+}
+
+.anim-screen-shake {
+  animation: screenShake 0.45s ease-out !important;
+}
+
+.anim-float-dmg {
+  animation: floatDamage 0.9s ease-out forwards !important;
+}
+
+.anim-faint-sink {
+  animation: faintSink 0.8s forwards ease-in-out !important;
+  pointer-events: none;
+}

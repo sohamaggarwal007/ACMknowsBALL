@@ -211,11 +211,10 @@ export default function PokedexModal({
                   key={f.key}
                   type="button"
                   onClick={() => setStageFilter(f.key)}
-                  className={`cursor-pointer px-2.5 py-1.5 rounded-xl text-[10px] font-black tracking-wider uppercase transition-all ${
-                    stageFilter === f.key
-                      ? "bg-[#ff9e1f] text-[#381a07] border border-[#d4a82a] shadow-sm font-bold"
-                      : "bg-[#251004] text-[#cbb393] hover:text-[#ffe272] border border-[#1b0c04]"
-                  }`}
+                  className={`cursor-pointer px-2.5 py-1.5 rounded-xl text-[10px] font-black tracking-wider uppercase transition-all ${stageFilter === f.key
+                    ? "bg-[#ff9e1f] text-[#381a07] border border-[#d4a82a] shadow-sm font-bold"
+                    : "bg-[#251004] text-[#cbb393] hover:text-[#ffe272] border border-[#1b0c04]"
+                    }`}
                 >
                   {f.label}
                 </button>
@@ -245,9 +244,8 @@ export default function PokedexModal({
                     sfx.playTabClick();
                     setSelectedType(type);
                   }}
-                  className={`cursor-pointer px-2.5 py-0.5 rounded-lg text-[9px] font-black uppercase whitespace-nowrap transition-all border ${badgeClass} ${
-                    isSelected ? "ring-2 ring-white/70 scale-105" : "opacity-80 hover:opacity-100"
-                  }`}
+                  className={`cursor-pointer px-2.5 py-0.5 rounded-lg text-[9px] font-black uppercase whitespace-nowrap transition-all border ${badgeClass} ${isSelected ? "ring-2 ring-white/70 scale-105" : "opacity-80 hover:opacity-100"
+                    }`}
                 >
                   {type}
                 </button>
@@ -308,11 +306,10 @@ export default function PokedexModal({
                         key={poke.id}
                         type="button"
                         onClick={() => handleSelectPokemon(poke.id)}
-                        className={`group cursor-pointer p-2.5 rounded-xl flex items-center gap-2.5 transition-all text-left border-2 ${
-                          isSelected
-                            ? "bg-[#552c14] border-[#ffe272] shadow-[0_0_10px_rgba(255,226,114,0.4)] translate-x-1"
-                            : "bg-[#331707] hover:bg-[#42200b] border-[#220d03] hover:border-[#67381b]"
-                        }`}
+                        className={`group cursor-pointer p-2.5 rounded-xl flex items-center gap-2.5 transition-all text-left border-2 ${isSelected
+                          ? "bg-[#552c14] border-[#ffe272] shadow-[0_0_10px_rgba(255,226,114,0.4)] translate-x-1"
+                          : "bg-[#331707] hover:bg-[#42200b] border-[#220d03] hover:border-[#67381b]"
+                          }`}
                       >
                         {/* Sprite Thumbnail */}
                         <div className="h-12 w-12 flex-shrink-0 relative flex items-center justify-center bg-black/30 rounded-lg p-0.5 border border-[#4a2612]">
@@ -491,11 +488,10 @@ export default function PokedexModal({
                         sfx.playTabClick();
                         setInspectorTab(tab.key);
                       }}
-                      className={`cursor-pointer px-4 py-2 rounded-xl text-xs font-black tracking-wider transition-all uppercase ${
-                        inspectorTab === tab.key
-                          ? "bg-[#ff9e1f] text-[#381a07] border-2 border-[#d4a82a] shadow-[0_3px_0_#996f08] -translate-y-0.5"
-                          : "bg-[#2b1407] text-[#cbb393] hover:text-[#ffe272] border-2 border-[#1c0c04] hover:bg-[#381a0a]"
-                      }`}
+                      className={`cursor-pointer px-4 py-2 rounded-xl text-xs font-black tracking-wider transition-all uppercase ${inspectorTab === tab.key
+                        ? "bg-[#ff9e1f] text-[#381a07] border-2 border-[#d4a82a] shadow-[0_3px_0_#996f08] -translate-y-0.5"
+                        : "bg-[#2b1407] text-[#cbb393] hover:text-[#ffe272] border-2 border-[#1c0c04] hover:bg-[#381a0a]"
+                        }`}
                     >
                       {tab.label} {tab.count ? `(${tab.count})` : ""}
                     </button>

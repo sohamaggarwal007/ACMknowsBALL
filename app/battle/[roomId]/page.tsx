@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState, useRef, useCallback } from "react";
 import { useParams } from "next/navigation";
 import {
   BattleHeader,
@@ -56,6 +56,11 @@ export default function BattleArenaPage() {
   // Animations & Floating damage popups
   const [attackingSide, setAttackingSide] = useState<"player" | "opponent" | null>(null);
   const [hitSide, setHitSide] = useState<"player" | "opponent" | null>(null);
+  const [screenShake, setScreenShake] = useState<boolean>(false);
+  const triggerShake = useCallback(() => {
+    setScreenShake(true);
+    setTimeout(() => setScreenShake(false), 450);
+  }, []);
   const [activeMoveName, setActiveMoveName] = useState<string | null>(null);
   const [playerDamageText, setPlayerDamageText] = useState<DamageIndicator | null>(null);
   const [oppDamageText, setOppDamageText] = useState<DamageIndicator | null>(null);
@@ -346,6 +351,7 @@ export default function BattleArenaPage() {
             queueAnimTimeout(() => {
               setAttackingSide(null);
               setHitSide(isFirstPlayer ? "opponent" : "player");
+              triggerShake();
 
               const text1 = first.missed
                 ? "MISSED!"
@@ -409,6 +415,7 @@ export default function BattleArenaPage() {
             queueAnimTimeout(() => {
               setAttackingSide(null);
               setHitSide(isSecondPlayer ? "opponent" : "player");
+              triggerShake();
 
               const text2 = second.missed
                 ? "MISSED!"
@@ -755,42 +762,56 @@ export default function BattleArenaPage() {
   const oppReady = Boolean(oppUser?.ready);
 
   return (
-    <main className="relative min-h-screen w-full select-none bg-[url('/pokemon_battle_page.jpg')] bg-cover bg-center bg-no-repeat flex flex-col justify-between overflow-hidden font-mono">
+    <main
+      className={`relative min-h-screen w-full select-none bg-[url('/pokemon_battle_page.jpg')] bg-cover bg-center bg-no-repeat flex flex-col justify-between overflow-hidden font-mono ${
+        screenShake ? "anim-screen-shake" : ""
+      }`}
+    >
       {/* Keyframe Animations */}
-      <style jsx>{`
+      <style jsx global>{`
         @keyframes playerLunge {
           0% { transform: translate(0, 0) scale(1); }
-          50% { transform: translate(60px, -35px) scale(1.12); }
+          50% { transform: translate(75px, -45px) scale(1.18); }
           100% { transform: translate(0, 0) scale(1); }
         }
         @keyframes oppLunge {
           0% { transform: translate(0, 0) scale(1); }
-          50% { transform: translate(-60px, 35px) scale(1.12); }
+          50% { transform: translate(-75px, 45px) scale(1.18); }
           100% { transform: translate(0, 0) scale(1); }
         }
         @keyframes hitShake {
           0%, 100% { transform: translate(0, 0); filter: none; }
-          20% { transform: translate(-10px, 6px); filter: brightness(2.2) contrast(1.6); }
-          40% { transform: translate(10px, -6px); filter: brightness(2.2) contrast(1.6); }
-          60% { transform: translate(-8px, 4px); filter: brightness(1.6); }
-          80% { transform: translate(8px, -4px); filter: none; }
+          20% { transform: translate(-14px, 8px); filter: brightness(2.4) contrast(1.8); }
+          40% { transform: translate(14px, -8px); filter: brightness(2.4) contrast(1.8); }
+          60% { transform: translate(-10px, 6px); filter: brightness(1.8); }
+          80% { transform: translate(10px, -6px); filter: none; }
+        }
+        @keyframes screenShake {
+          0%, 100% { transform: translate(0, 0); }
+          20% { transform: translate(-8px, 6px); }
+          40% { transform: translate(8px, -6px); }
+          60% { transform: translate(-5px, 3px); }
+          80% { transform: translate(5px, -3px); }
         }
         .anim-player-lunge {
-          animation: playerLunge 0.45s cubic-bezier(0.25, 1, 0.5, 1);
+          animation: playerLunge 0.5s ease-out !important;
         }
         .anim-opp-lunge {
-          animation: oppLunge 0.45s cubic-bezier(0.25, 1, 0.5, 1);
+          animation: oppLunge 0.5s ease-out !important;
         }
         .anim-hit-shake {
-          animation: hitShake 0.45s ease-in-out;
+          animation: hitShake 0.4s ease-out !important;
+        }
+        .anim-screen-shake {
+          animation: screenShake 0.45s ease-out !important;
         }
         @keyframes faintSink {
           0% { transform: translateY(0); opacity: 1; filter: grayscale(0); }
           50% { transform: translateY(20px); opacity: 0.5; filter: grayscale(0.7); }
-          100% { transform: translateY(45px); opacity: 0; filter: grayscale(1); }
+          100% { transform: translateY(50px); opacity: 0; filter: grayscale(1); }
         }
         .anim-faint-sink {
-          animation: faintSink 0.8s forwards ease-in-out;
+          animation: faintSink 0.8s forwards ease-in-out !important;
           pointer-events: none;
         }
       `}</style>

@@ -107,11 +107,10 @@ export default function UseItemModal({
                     type="button"
                     disabled={isFullPp || isSubmitting}
                     onClick={() => handleMoveClick(slotNum)}
-                    className={`cursor-pointer flex items-center justify-between p-3 rounded-2xl border-2 text-left transition-all ${
-                      isFullPp
-                        ? "bg-[#291408] border-[#1d0d04] opacity-50 cursor-not-allowed"
-                        : "bg-[#3a1d0b] hover:bg-[#4a260f] border-[#200e03] active:scale-[0.98]"
-                    }`}
+                    className={`cursor-pointer flex items-center justify-between p-3 rounded-2xl border-2 text-left transition-all ${isFullPp
+                      ? "bg-[#291408] border-[#1d0d04] opacity-50 cursor-not-allowed"
+                      : "bg-[#3a1d0b] hover:bg-[#4a260f] border-[#200e03] active:scale-[0.98]"
+                      }`}
                   >
                     <div className="flex flex-col">
                       <span className="font-press-start text-[10px] text-[#ffe272]">
@@ -125,21 +124,20 @@ export default function UseItemModal({
                     </div>
 
                     <span
-                      className={`text-[9px] font-black uppercase px-2.5 py-1 rounded-lg border ${
-                        isFullPp
-                          ? "bg-black/20 text-neutral-400 border-neutral-600"
-                          : isReplacingForTm
+                      className={`text-[9px] font-black uppercase px-2.5 py-1 rounded-lg border ${isFullPp
+                        ? "bg-black/20 text-neutral-400 border-neutral-600"
+                        : isReplacingForTm
                           ? "bg-[#991b1b] text-white border-[#f87171]"
                           : "bg-[#064e3b] text-[#86efac] border-[#86efac]/40"
-                      }`}
+                        }`}
                     >
                       {isSubmitting
                         ? "APPLYING..."
                         : isFullPp
-                        ? "FULL PP"
-                        : isReplacingForTm
-                        ? "REPLACE"
-                        : "RESTORE"}
+                          ? "FULL PP"
+                          : isReplacingForTm
+                            ? "REPLACE"
+                            : "RESTORE"}
                     </span>
                   </button>
                 );
@@ -281,11 +279,10 @@ export default function UseItemModal({
                   type="button"
                   disabled={isDisabled || isSubmitting}
                   onClick={handleClick}
-                  className={`cursor-pointer flex items-center justify-between p-3 rounded-2xl border-2 text-left transition-all ${
-                    isDisabled || isSubmitting
-                      ? "bg-[#291408] border-[#1d0d04] opacity-50 cursor-not-allowed"
-                      : "bg-[#3a1d0b] hover:bg-[#4a260f] border-[#200e03] active:scale-[0.98]"
-                  }`}
+                  className={`cursor-pointer flex items-center justify-between p-3 rounded-2xl border-2 text-left transition-all ${isDisabled || isSubmitting
+                    ? "bg-[#291408] border-[#1d0d04] opacity-50 cursor-not-allowed"
+                    : "bg-[#3a1d0b] hover:bg-[#4a260f] border-[#200e03] active:scale-[0.98]"
+                    }`}
                 >
                   <div className="flex items-center gap-3">
                     <PokemonSprite

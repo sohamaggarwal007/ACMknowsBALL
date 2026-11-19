@@ -8,6 +8,7 @@ import {
   getPokemonBackSpriteUrl,
   getPokemonFallbackBackSpriteUrl,
 } from "@/lib/pokemon/sprites";
+import { getPokemonScaleFactor } from "@/lib/pokemon/heights";
 
 export interface PokemonSpriteProps {
   pokemonId?: number | string;
@@ -18,6 +19,7 @@ export interface PokemonSpriteProps {
   className?: string;
   priority?: boolean;
   animated?: boolean;
+  scaleByHeight?: boolean;
 }
 
 const POKEMON_NAME_TO_ID: Record<string, number> = {
@@ -82,6 +84,7 @@ export default function PokemonSprite({
   className = "",
   priority = false,
   animated = false,
+  scaleByHeight = false,
 }: PokemonSpriteProps) {
   const targetSource = src || pokemonId || 1;
   let resolvedId: string | number = 25;
@@ -122,8 +125,8 @@ export default function PokemonSprite({
   const standardUrl = isBack
     ? getPokemonBackSpriteUrl(resolvedId)
     : isHttpUrl
-    ? (targetSource as string)
-    : getPokemonSpriteUrl(resolvedId);
+      ? (targetSource as string)
+      : getPokemonSpriteUrl(resolvedId);
 
   const fallbackUrl = isBack
     ? getPokemonFallbackBackSpriteUrl(resolvedId)
@@ -151,13 +154,16 @@ export default function PokemonSprite({
     }
   };
 
+  const scale = scaleByHeight ? getPokemonScaleFactor(resolvedId || name) : 1;
+  const effectiveSize = Math.round(size * scale);
+
   if (hasError) {
     return (
       <div
         className="flex items-center justify-center rounded-full border-2 border-[#18242b] shadow-[0_3px_0_#000]"
         style={{
-          width: size,
-          height: size,
+          width: `${effectiveSize}px`,
+          height: `${effectiveSize}px`,
           backgroundImage:
             "radial-gradient(circle, white 0 18%, #18242b 19% 29%, transparent 30%), linear-gradient(to bottom, #e84343 0 46%, #18242b 46% 54%, white 54% 100%)",
         }}
@@ -170,8 +176,12 @@ export default function PokemonSprite({
     <Image
       src={currentSrc}
       alt={name}
-      width={size}
-      height={size}
+      width={effectiveSize}
+      height={effectiveSize}
+      style={{
+        width: `${effectiveSize}px`,
+        height: `${effectiveSize}px`,
+      }}
       priority={priority}
       unoptimized={animated}
       onError={handleError}

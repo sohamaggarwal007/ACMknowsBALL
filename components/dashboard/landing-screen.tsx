@@ -130,6 +130,36 @@ export default function LandingScreen() {
     setDeckWarning(null);
   };
 
+  // Petting Pokémon for coins when balance is below 200
+  const [isPetting, setIsPetting] = useState(false);
+
+  const handlePetPokemon = async () => {
+    const currentCoins = playerProfile?.coins ?? 0;
+    // When balance is 200 or above, nothing happens at all (no message, no action)
+    if (currentCoins >= 200) return;
+    if (isPetting) return;
+
+    setIsPetting(true);
+    try {
+      sfx.playBuySuccess();
+      const res = await fetch("/api/pokemon/pet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+
+      const json = await res.json();
+      if (res.ok && (json.success || json.data?.success)) {
+        const data = json.data ?? json;
+        const newCoins = Number(data.coins ?? currentCoins + 10);
+        setPlayerProfile((prev) => (prev ? { ...prev, coins: newCoins } : null));
+      }
+    } catch (err) {
+      console.warn("Pet error:", err);
+    } finally {
+      setIsPetting(false);
+    }
+  };
+
   // Fetch logged-in user's profile and coins
   const checkUserStatus = useCallback(async () => {
     try {
@@ -282,9 +312,8 @@ export default function LandingScreen() {
 
       {/* Main Dashboard */}
       <div
-        className={`transition-all duration-300 ${
-          needsOnboarding || isLoading ? "blur-sm pointer-events-none" : ""
-        }`}
+        className={`transition-all duration-300 ${needsOnboarding || isLoading ? "blur-sm pointer-events-none" : ""
+          }`}
       >
         <header className="fixed top-3 left-4 right-4 z-30 flex items-start justify-between pointer-events-none transition-all">
           {/* Trainer Info Box (Top Left) */}
@@ -333,103 +362,137 @@ export default function LandingScreen() {
           <div className="w-24 sm:w-44 invisible pointer-events-none" />
         </header>
 
-        {/* Active Battle Rejoin Banner */}
-        {activeBattle?.active && activeBattle.roomId && (
-          <div className="z-30 w-full max-w-xl mx-auto px-4 mt-1 pointer-events-auto">
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-[#7f1d1d]/95 border-[3px] border-[#ffe272] rounded-2xl p-3 sm:p-4 shadow-[0_6px_0_#450a0a,0_10px_20px_rgba(0,0,0,0.6)] animate-pulse">
-              <div className="flex items-center gap-3">
-                <span className="text-2xl animate-bounce">⚔️</span>
-                <div className="text-left">
-                  <h3 className="text-xs sm:text-sm font-black text-[#ffe272] uppercase tracking-wider">
-                    BATTLE IN PROGRESS!
-                  </h3>
-                  <p className="text-[11px] font-bold text-white/90">
-                    Ongoing match vs <span className="text-[#ffe272]">{activeBattle.opponentName}</span> (Bet: {activeBattle.betAmount} coins)
-                  </p>
+        {/* Top Notification Stack (Battle Rejoin & Low Coins Notice) - Positioned safely below Battle Deck Header */}
+        <div className="fixed top-28 sm:top-32 left-0 right-0 z-30 flex flex-col items-center gap-2.5 px-4 pointer-events-none">
+          {/* Active Battle Rejoin Banner */}
+          {activeBattle?.active && activeBattle.roomId && (
+            <div className="w-full max-w-xl mx-auto pointer-events-auto">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-[#7f1d1d]/95 border-[3px] border-[#ffe272] rounded-2xl p-3 sm:p-4 shadow-[0_6px_0_#450a0a,0_10px_20px_rgba(0,0,0,0.6)] animate-pulse">
+                <div className="flex items-center gap-3">
+                  <span className="text-2xl animate-bounce">⚔️</span>
+                  <div className="text-left">
+                    <h3 className="text-xs sm:text-sm font-black text-[#ffe272] uppercase tracking-wider">
+                      BATTLE IN PROGRESS!
+                    </h3>
+                    <p className="text-[11px] font-bold text-white/90">
+                      Ongoing match vs <span className="text-[#ffe272]">{activeBattle.opponentName}</span> (Bet: {activeBattle.betAmount} coins)
+                    </p>
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => router.push(`/battle/${activeBattle.roomId}`)}
+                  className="w-full sm:w-auto px-5 py-2 bg-[#22c55e] hover:bg-[#16a34a] text-black font-black text-xs uppercase border-2 border-black rounded-xl shadow-[2px_2px_0_#000] cursor-pointer active:translate-x-0.5 active:translate-y-0.5 transition-all"
+                >
+                  REJOIN BATTLE &rarr;
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => router.push(`/battle/${activeBattle.roomId}`)}
-                className="w-full sm:w-auto px-5 py-2 bg-[#22c55e] hover:bg-[#16a34a] text-black font-black text-xs uppercase border-2 border-black rounded-xl shadow-[2px_2px_0_#000] cursor-pointer active:translate-x-0.5 active:translate-y-0.5 transition-all"
-              >
-                REJOIN BATTLE &rarr;
-              </button>
             </div>
-          </div>
-        )}
+          )}
+
+          {/* Low Coins Petting Notice (< 200 coins) */}
+          {!isLoading && (playerProfile?.coins ?? 0) < 200 && (
+            <div className="w-full max-w-lg mx-auto pointer-events-auto">
+              <div className="bg-[#451a03]/90 border-2 border-[#f59e0b] rounded-2xl px-4 py-2.5 shadow-[0_4px_12px_rgba(0,0,0,0.6)] text-center">
+                <p className="text-xs sm:text-sm font-black text-[#ffe272] tracking-wide">
+                  You have reached below 200 coins! You can pet the Pokémon by clicking them to get +10 coins.
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* Leaderboard */}
         <Leaderboard leaders={leaders} />
 
         {/* Three Floating Platforms with Player's Real Team Pokémon */}
-        <section className="absolute bottom-48 sm:bottom-52 left-0 right-0 flex items-end justify-center gap-6 sm:gap-12 md:gap-20 pointer-events-none">
-          {/* Platform 1 (Left: team slot 2) */}
-          <div className="flex flex-col items-center">
-            <div className="animate-float flex flex-col items-center">
-              {playerProfile?.team?.[1]?.pokemon ? (
-                <div className="h-28 w-28 sm:h-36 sm:w-36 flex flex-col items-center justify-end pb-1">
-                  <PokemonSprite
-                    pokemonId={getMemberSpriteId(playerProfile.team[1])}
-                    src={getPokemonSpriteUrl(getMemberSpriteId(playerProfile.team[1]))}
-                    name={getMemberDisplayName(playerProfile.team[1])}
-                    size={96}
-                    className="h-20 w-20 sm:h-24 sm:w-24 drop-shadow-[0_6px_6px_rgba(0,0,0,0.6)]"
-                  />
-                  {renderPokemonPlatformBadge(playerProfile.team[1])}
+        {(() => {
+          const canPet = (playerProfile?.coins ?? 0) < 200;
+          return (
+            <section className="absolute bottom-48 sm:bottom-52 left-0 right-0 flex items-end justify-center gap-6 sm:gap-12 md:gap-20 pointer-events-none">
+              {/* Platform 1 (Left: team slot 2) */}
+              <div className="flex flex-col items-center">
+                <div className="animate-float flex flex-col items-center">
+                  {playerProfile?.team?.[1]?.pokemon ? (
+                    <div
+                      onClick={canPet ? handlePetPokemon : undefined}
+                      className={`min-h-[140px] sm:min-h-[168px] w-32 sm:w-40 flex flex-col items-center justify-end pb-1 select-none ${canPet ? "cursor-pointer pointer-events-auto" : "pointer-events-none"
+                        }`}
+                    >
+                      <PokemonSprite
+                        pokemonId={getMemberSpriteId(playerProfile.team[1])}
+                        src={getPokemonSpriteUrl(getMemberSpriteId(playerProfile.team[1]))}
+                        name={getMemberDisplayName(playerProfile.team[1])}
+                        size={96}
+                        scaleByHeight={true}
+                        className="drop-shadow-[0_6px_6px_rgba(0,0,0,0.6)]"
+                      />
+                      {renderPokemonPlatformBadge(playerProfile.team[1])}
+                    </div>
+                  ) : (
+                    <div className="h-32 w-32 sm:h-36 sm:w-40 rounded-2xl border-2 border-dashed border-[#fef3c7]/40 bg-black/10" />
+                  )}
+                  <div className="-mt-3 h-7 w-32 sm:w-40 rounded-[50%] border-2 border-[#15803d] bg-[#22c55e] shadow-[0_6px_0_#14532d]" />
                 </div>
-              ) : (
-                <div className="h-28 w-28 sm:h-36 sm:w-36 rounded-2xl border-2 border-dashed border-[#fef3c7]/40 bg-black/10" />
-              )}
-              <div className="-mt-3 h-7 w-32 sm:w-40 rounded-[50%] border-2 border-[#15803d] bg-[#22c55e] shadow-[0_6px_0_#14532d]" />
-            </div>
-            <div className="animate-shadow-scale mt-2 h-3 w-28 sm:w-36 rounded-[50%] bg-black/40 blur-[1px]" />
-          </div>
+                <div className="animate-shadow-scale mt-2 h-3 w-28 sm:w-36 rounded-[50%] bg-black/40 blur-[1px]" />
+              </div>
 
-          {/* Platform 2 (Center: Active / Lead Pokémon slot 1) */}
-          <div className="flex flex-col items-center -translate-y-4">
-            <div className="animate-float-delayed flex flex-col items-center">
-              {playerProfile?.team?.[0]?.pokemon ? (
-                <div className="h-32 w-32 sm:h-40 sm:w-44 flex flex-col items-center justify-end pb-1">
-                  <PokemonSprite
-                    pokemonId={getMemberSpriteId(playerProfile.team[0])}
-                    src={getPokemonSpriteUrl(getMemberSpriteId(playerProfile.team[0]))}
-                    name={getMemberDisplayName(playerProfile.team[0])}
-                    size={112}
-                    className="h-24 w-24 sm:h-28 sm:w-28 drop-shadow-[0_8px_8px_rgba(0,0,0,0.7)]"
-                  />
-                  {renderPokemonPlatformBadge(playerProfile.team[0])}
+              {/* Platform 2 (Center: Active / Lead Pokémon slot 1) */}
+              <div className="flex flex-col items-center -translate-y-4">
+                <div className="animate-float-delayed flex flex-col items-center">
+                  {playerProfile?.team?.[0]?.pokemon ? (
+                    <div
+                      onClick={canPet ? handlePetPokemon : undefined}
+                      className={`min-h-[155px] sm:min-h-[185px] w-36 sm:w-48 flex flex-col items-center justify-end pb-1 select-none ${canPet ? "cursor-pointer pointer-events-auto" : "pointer-events-none"
+                        }`}
+                    >
+                      <PokemonSprite
+                        pokemonId={getMemberSpriteId(playerProfile.team[0])}
+                        src={getPokemonSpriteUrl(getMemberSpriteId(playerProfile.team[0]))}
+                        name={getMemberDisplayName(playerProfile.team[0])}
+                        size={112}
+                        scaleByHeight={true}
+                        className="drop-shadow-[0_8px_8px_rgba(0,0,0,0.7)]"
+                      />
+                      {renderPokemonPlatformBadge(playerProfile.team[0])}
+                    </div>
+                  ) : (
+                    <div className="h-36 w-36 sm:h-44 sm:w-48 rounded-2xl border-2 border-dashed border-[#fef3c7]/50 bg-black/15" />
+                  )}
+                  <div className="-mt-4 h-8 w-36 sm:w-48 rounded-[50%] border-2 border-[#be123c] bg-[#f43f5e] shadow-[0_7px_0_#881337]" />
                 </div>
-              ) : (
-                <div className="h-32 w-32 sm:h-40 sm:w-44 rounded-2xl border-2 border-dashed border-[#fef3c7]/50 bg-black/15" />
-              )}
-              <div className="-mt-4 h-8 w-36 sm:w-48 rounded-[50%] border-2 border-[#be123c] bg-[#f43f5e] shadow-[0_7px_0_#881337]" />
-            </div>
-            <div className="animate-shadow-scale mt-3 h-3.5 w-32 sm:w-44 rounded-[50%] bg-black/45 blur-[1px]" />
-          </div>
+                <div className="animate-shadow-scale mt-3 h-3.5 w-32 sm:w-44 rounded-[50%] bg-black/45 blur-[1px]" />
+              </div>
 
-          {/* Platform 3 (Right: team slot 3) */}
-          <div className="flex flex-col items-center">
-            <div className="animate-float flex flex-col items-center">
-              {playerProfile?.team?.[2]?.pokemon ? (
-                <div className="h-28 w-28 sm:h-36 sm:w-36 flex flex-col items-center justify-end pb-1">
-                  <PokemonSprite
-                    pokemonId={getMemberSpriteId(playerProfile.team[2])}
-                    src={getPokemonSpriteUrl(getMemberSpriteId(playerProfile.team[2]))}
-                    name={getMemberDisplayName(playerProfile.team[2])}
-                    size={96}
-                    className="h-20 w-20 sm:h-24 sm:w-24 drop-shadow-[0_6px_6px_rgba(0,0,0,0.6)]"
-                  />
-                  {renderPokemonPlatformBadge(playerProfile.team[2])}
+              {/* Platform 3 (Right: team slot 3) */}
+              <div className="flex flex-col items-center">
+                <div className="animate-float flex flex-col items-center">
+                  {playerProfile?.team?.[2]?.pokemon ? (
+                    <div
+                      onClick={canPet ? handlePetPokemon : undefined}
+                      className={`min-h-[140px] sm:min-h-[168px] w-32 sm:w-40 flex flex-col items-center justify-end pb-1 select-none ${canPet ? "cursor-pointer pointer-events-auto" : "pointer-events-none"
+                        }`}
+                    >
+                      <PokemonSprite
+                        pokemonId={getMemberSpriteId(playerProfile.team[2])}
+                        src={getPokemonSpriteUrl(getMemberSpriteId(playerProfile.team[2]))}
+                        name={getMemberDisplayName(playerProfile.team[2])}
+                        size={96}
+                        scaleByHeight={true}
+                        className="drop-shadow-[0_6px_6px_rgba(0,0,0,0.6)]"
+                      />
+                      {renderPokemonPlatformBadge(playerProfile.team[2])}
+                    </div>
+                  ) : (
+                    <div className="h-32 w-32 sm:h-36 sm:w-40 rounded-2xl border-2 border-dashed border-[#fef3c7]/40 bg-black/10" />
+                  )}
+                  <div className="-mt-3 h-7 w-32 sm:w-40 rounded-[50%] border-2 border-[#0369a1] bg-[#0ea5e9] shadow-[0_6px_0_#075985]" />
                 </div>
-              ) : (
-                <div className="h-28 w-28 sm:h-36 sm:w-36 rounded-2xl border-2 border-dashed border-[#fef3c7]/40 bg-black/10" />
-              )}
-              <div className="-mt-3 h-7 w-32 sm:w-40 rounded-[50%] border-2 border-[#0369a1] bg-[#0ea5e9] shadow-[0_6px_0_#075985]" />
-            </div>
-            <div className="animate-shadow-scale mt-2 h-3 w-28 sm:w-36 rounded-[50%] bg-black/40 blur-[1px]" />
-          </div>
-        </section>
+                <div className="animate-shadow-scale mt-2 h-3 w-28 sm:w-36 rounded-[50%] bg-black/40 blur-[1px]" />
+              </div>
+            </section>
+          );
+        })()}
 
         <footer className="fixed bottom-4 left-0 right-0 z-30 flex items-end justify-between px-4 sm:px-10 md:px-16 pointer-events-none">
           {/* Left Controls: Pokédex stacked directly above Shop & Bag */}

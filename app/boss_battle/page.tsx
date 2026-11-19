@@ -327,9 +327,8 @@ export default function BossBattlePage() {
 
   return (
     <main
-      className={`relative min-h-screen w-full select-none bg-[url('/boss_battle_background.png')] bg-cover bg-center bg-no-repeat flex flex-col justify-between overflow-hidden font-mono p-4 sm:p-6 ${
-        screenShake ? "anim-screen-shake" : ""
-      }`}
+      className={`relative min-h-screen w-full select-none bg-[url('/boss_battle_background.png')] bg-cover bg-center bg-no-repeat flex flex-col justify-between overflow-hidden font-mono p-4 sm:p-6 ${screenShake ? "anim-screen-shake" : ""
+        }`}
     >
       <style jsx>{`
         @keyframes playerLunge {
@@ -394,13 +393,12 @@ export default function BossBattlePage() {
           {team.map((poke, i) => (
             <span
               key={poke.id}
-              className={`w-3.5 h-3.5 rounded-full border border-black shadow-[0_1px_2px_rgba(0,0,0,0.8)] ${
-                poke.currentHp > 0
-                  ? i === activeIdx
-                    ? "bg-[#22c55e] animate-pulse"
-                    : "bg-[#38bdf8]"
-                  : "bg-neutral-600"
-              }`}
+              className={`w-3.5 h-3.5 rounded-full border border-black shadow-[0_1px_2px_rgba(0,0,0,0.8)] ${poke.currentHp > 0
+                ? i === activeIdx
+                  ? "bg-[#22c55e] animate-pulse"
+                  : "bg-[#38bdf8]"
+                : "bg-neutral-600"
+                }`}
               title={`${poke.name} (${poke.currentHp}/${poke.maxHp} HP)`}
             />
           ))}
@@ -435,9 +433,8 @@ export default function BossBattlePage() {
 
           {/* Mewtwo Sprite & Platform (Brought closer to center-right) */}
           <div
-            className={`relative flex flex-col items-center mr-8 sm:mr-24 mt-2 sm:mt-4 ${
-              animState === "boss-attack" ? "anim-boss-lunge" : animState === "boss-hit" ? "anim-hit-shake" : ""
-            }`}
+            className={`relative flex flex-col items-center mr-8 sm:mr-24 mt-2 sm:mt-4 ${animState === "boss-attack" ? "anim-boss-lunge" : animState === "boss-hit" ? "anim-hit-shake" : ""
+              }`}
           >
             {/* Floating Damage Popup on Mewtwo */}
             {floatingDamage && floatingDamage.target === "mewtwo" && (
@@ -495,9 +492,8 @@ export default function BossBattlePage() {
 
             {/* Player Sprite Stage */}
             <div
-              className={`relative flex flex-col items-center ml-2 sm:ml-4 ${
-                animState === "player-attack" ? "anim-player-lunge" : animState === "player-hit" ? "anim-hit-shake" : ""
-              }`}
+              className={`relative flex flex-col items-center ml-2 sm:ml-4 ${animState === "player-attack" ? "anim-player-lunge" : animState === "player-hit" ? "anim-hit-shake" : ""
+                }`}
             >
               {floatingDamage && floatingDamage.target === "player" && (
                 <span className={`absolute -top-10 text-2xl font-black ${floatingDamage.color} anim-float-dmg drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]`}>
@@ -538,10 +534,9 @@ export default function BossBattlePage() {
                     onClick={() => handlePlayerAttack(i)}
                     className={`
                       cursor-pointer p-2 sm:p-2.5 border-[3px] text-left flex flex-col justify-between transition-all select-none
-                      ${
-                        noPP
-                          ? "bg-[#64748b] border-black text-gray-400 opacity-60 cursor-not-allowed shadow-none"
-                          : turn !== "player" || Boolean(gameOver)
+                      ${noPP
+                        ? "bg-[#64748b] border-black text-gray-400 opacity-60 cursor-not-allowed shadow-none"
+                        : turn !== "player" || Boolean(gameOver)
                           ? "bg-gray-300 border-gray-500 text-gray-500 opacity-60 cursor-not-allowed shadow-none"
                           : "bg-[#f8fafc] hover:bg-[#fef08a] border-black text-black shadow-[3px_3px_0_#000] active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_#000]"
                       }
@@ -620,13 +615,12 @@ export default function BossBattlePage() {
                 return (
                   <div
                     key={poke.id || idx}
-                    className={`p-2.5 border-[3px] border-black flex items-center justify-between ${
-                      isFainted
-                        ? "bg-red-50/60 opacity-60"
-                        : isActive
+                    className={`p-2.5 border-[3px] border-black flex items-center justify-between ${isFainted
+                      ? "bg-red-50/60 opacity-60"
+                      : isActive
                         ? "bg-amber-100 border-amber-600"
                         : "bg-white hover:bg-amber-50"
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 flex items-center justify-center bg-gray-100 border-2 border-black">
@@ -683,9 +677,8 @@ export default function BossBattlePage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 select-none">
           <div className="bg-[#1e293b] border-[4px] border-black p-6 shadow-[6px_6px_0_#000] text-center max-w-xs w-full space-y-2 animate-bounce">
             <h2
-              className={`text-2xl font-black uppercase tracking-wider ${
-                gameOver === "VICTORY" ? "text-[#4ade80]" : "text-[#f87171]"
-              }`}
+              className={`text-2xl font-black uppercase tracking-wider ${gameOver === "VICTORY" ? "text-[#4ade80]" : "text-[#f87171]"
+                }`}
             >
               {gameOver === "VICTORY" ? "VICTORY" : "DEFEAT"}
             </h2>
