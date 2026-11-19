@@ -340,8 +340,8 @@ export default function LandingScreen() {
             </span>
           </div>
 
-          {/* Battle Deck Button (Top Middle) */}
-          <div className="pointer-events-auto flex flex-col items-center">
+          {/* Battle Deck Button & Active Battle Rejoin Alert (Top Middle) */}
+          <div className="pointer-events-auto flex flex-col items-center gap-2 max-w-md sm:max-w-xl">
             <PixelButton
               variant="green"
               size="md"
@@ -352,9 +352,33 @@ export default function LandingScreen() {
               BATTLE DECK ({playerProfile?.team?.length ?? 0}/3)
             </PixelButton>
             {(playerProfile?.team?.length ?? 0) < 3 && (
-              <span className="text-[10px] font-bold text-[#ffe272] bg-black/70 px-2 py-0.5 rounded-md mt-1 animate-pulse border border-[#b45309]">
+              <span className="text-[10px] font-bold text-[#ffe272] bg-black/70 px-2 py-0.5 rounded-md animate-pulse border border-[#b45309]">
                 Choose 3 to Battle!
               </span>
+            )}
+
+            {/* Active Battle Rejoin Alert */}
+            {activeBattle?.active && activeBattle.roomId && (
+              <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-2.5 bg-[#7f1d1d]/95 border-2 border-[#ffe272] rounded-2xl px-3.5 py-2 shadow-[0_4px_0_#450a0a,0_10px_20px_rgba(0,0,0,0.6)] animate-pulse">
+                <div className="flex items-center gap-2.5 truncate">
+                  <span className="text-xl animate-bounce shrink-0">⚔️</span>
+                  <div className="text-left truncate">
+                    <h3 className="text-[11px] sm:text-xs font-black text-[#ffe272] uppercase tracking-wider truncate">
+                      BATTLE IN PROGRESS!
+                    </h3>
+                    <p className="text-[10px] sm:text-[11px] font-bold text-white/90 truncate">
+                      Ongoing match vs <span className="text-[#ffe272]">{activeBattle.opponentName || "OPPONENT"}</span> (Bet: {activeBattle.betAmount || 200} coins)
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => router.push(`/battle/${activeBattle.roomId}`)}
+                  className="w-full sm:w-auto px-4 py-1.5 bg-[#22c55e] hover:bg-[#16a34a] text-black font-black text-xs uppercase border-2 border-black rounded-xl shadow-[2px_2px_0_#000] cursor-pointer active:translate-x-0.5 active:translate-y-0.5 transition-all shrink-0"
+                >
+                  REJOIN BATTLE &rarr;
+                </button>
+              </div>
             )}
           </div>
 

@@ -23,7 +23,7 @@ interface BetModalProps {
   } | null;
 }
 
-const BET_AMOUNTS = [10, 25, 50] as const;
+const BET_AMOUNTS = [200, 500, 1000] as const;
 type BetAmount = (typeof BET_AMOUNTS)[number];
 
 export default function BetModal({
@@ -37,7 +37,7 @@ export default function BetModal({
   activeBattle,
 }: BetModalProps) {
   const router = useRouter();
-  const [selectedBet, setSelectedBet] = useState<BetAmount>(10);
+  const [selectedBet, setSelectedBet] = useState<BetAmount>(200);
   const [isSearching, setIsSearching] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);

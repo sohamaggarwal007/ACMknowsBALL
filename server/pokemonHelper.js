@@ -136,7 +136,7 @@ export function getDefaultMoveForPlayer(player) {
 }
 
 /**
- * Extracts the match bet safely from roomId or state (defaulting to 10, never 25).
+ * Extracts the match bet safely from roomId or state (defaulting to 200).
  */
 export function getMatchBet(roomId, state) {
   const roomMatch = String(roomId || "").match(/battle_(\d+)_/);
@@ -148,5 +148,5 @@ export function getMatchBet(roomId, state) {
   if (!isNaN(stateBet) && stateBet > 0) {
     return stateBet;
   }
-  return 10;
+  return 200;
 }

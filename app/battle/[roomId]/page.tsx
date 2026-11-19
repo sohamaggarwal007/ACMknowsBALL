@@ -755,7 +755,7 @@ export default function BattleArenaPage() {
 
   const roomBetMatch = String(roomId || "").match(/battle_(\d+)_/);
   const roomBet = roomBetMatch ? parseInt(roomBetMatch[1], 10) : null;
-  const coinBet = Number(battleState.coin_bet ?? battleState.betAmount ?? roomBet ?? 10);
+  const coinBet = Number(battleState.coin_bet ?? battleState.betAmount ?? roomBet ?? 200);
   const roundNum = battleState.round || 1;
 
   const myReady = Boolean(myUser?.ready || isLockedIn);

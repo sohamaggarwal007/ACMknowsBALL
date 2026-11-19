@@ -53,9 +53,9 @@ export function setupSocket(io) {
           return;
         }
 
-        const validBets = [10, 25, 50];
+        const validBets = [200, 500, 1000];
         if (!validBets.includes(Number(betAmount))) {
-          socket.emit("queue_error", { message: "Invalid bet amount. Choose 10, 25, or 50." });
+          socket.emit("queue_error", { message: "Invalid bet amount. Choose 200, 500, or 1000." });
           return;
         }
 

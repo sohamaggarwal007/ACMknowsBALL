@@ -446,7 +446,7 @@ export async function awardBattleProgression(
   delete (p2ActiveClean as any).teamProgression;
   p2Result.teamProgression = [p2ActiveClean, ...p2Bench];
 
-  const betAmount = Number(battleState.coin_bet || battleState.betAmount || 10);
+  const betAmount = Number(battleState.coin_bet || battleState.betAmount || 200);
   const settlementTimestamp = new Date().toISOString();
 
   const finalSettlement: BattleSettlementResult = {

@@ -18,7 +18,7 @@ export async function settleBattleCoins(winnerId, loserId, coinBet) {
     return;
   }
   try {
-    const bet = Number(coinBet) > 0 ? Number(coinBet) : 10;
+    const bet = Number(coinBet) > 0 ? Number(coinBet) : 200;
 
     // 1. Deduct bet from loser
     const { data: loserUser, error: loserFetchErr } = await supabase

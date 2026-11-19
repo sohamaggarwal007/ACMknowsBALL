@@ -24,7 +24,7 @@ export const GET = apiHandler(async () => {
   return {
     active: true,
     roomId,
-    betAmount: battleState.betAmount || battleState.coin_bet || 10,
+    betAmount: battleState.betAmount || battleState.coin_bet || 200,
     opponentName: opp?.gameTag || "OPPONENT",
     round: battleState.round || 1,
     disconnectedPlayerId: battleState.disconnectedPlayerId || null,
