@@ -7,6 +7,7 @@ import next from "next";
 import { Server } from "socket.io";
 import { createClient } from "@supabase/supabase-js";
 import {
+  redis,
   matchPlayer,
   leaveQueue,
   removeBySocketId,
@@ -14,6 +15,12 @@ import {
   saveBattleState,
 } from "./lib/redis.js";
 import { resolveRound } from "./lib/battle/index.js";
+import { awardBattleProgression } from "./lib/progression/index.ts";
+import {
+  initBossSession,
+  processBossAttack,
+  getTournamentWinner,
+} from "./lib/boss/index.js";
 
 const dev = process.env.NODE_ENV !== "production";
 const hostname = process.env.HOSTNAME || "localhost";
@@ -239,6 +246,22 @@ app.prepare().then(() => {
         await settleBattleCoins(winnerId, loserId, coinBet);
       } catch (settleErr) {
         console.error("[Coin Settle Error]:", settleErr);
+      }
+
+      // Settle XP, Level-Up, Unlocked Moves, and Evolution Eligibility
+      try {
+        if (supabase) {
+          const progression = await awardBattleProgression({
+            roomId,
+            battleState: updatedState,
+            supabase,
+            redisClient: redis,
+          });
+          updatedState.progression = progression;
+          io.to(roomId).emit("battle_settlement", progression);
+        }
+      } catch (progErr) {
+        console.error("[Progression Error]:", progErr);
       }
     } else {
       // Schedule 20-second timer for the next round (with extra buffer for client animation)
@@ -487,6 +510,54 @@ app.prepare().then(() => {
 
     socket.on("select_move", handleMoveSelection);
     socket.on("battle_action", handleMoveSelection);
+
+    // Initial check: if tournament already ended, notify newly connected socket
+    getTournamentWinner().then((winner) => {
+      if (winner) {
+        socket.emit("tournament_ended", winner);
+      }
+    }).catch(() => {});
+
+    // Boss Battle: Start Raid Session
+    socket.on("start_boss_battle", async (data) => {
+      try {
+        const { userId, gameTag, team } = data || {};
+        if (!userId) {
+          socket.emit("boss_battle_error", { message: "User ID required" });
+          return;
+        }
+        const res = await initBossSession({ userId, gameTag, team });
+        socket.emit("boss_battle_init", res);
+      } catch (err) {
+        console.error("[Boss Start Error]:", err);
+        socket.emit("boss_battle_error", { message: "Could not initialize boss battle" });
+      }
+    });
+
+    // Boss Battle: Attack Mewtwo
+    socket.on("boss_attack", async (data) => {
+      try {
+        const { userId, moveIndex } = data || {};
+        if (!userId) return;
+
+        const result = await processBossAttack({ userId, moveIndex: Number(moveIndex || 0) });
+
+        // If this attack won the global tournament for the first time, broadcast to ALL players!
+        if (result.outcome === "VICTORY" && result.isFirstWinner) {
+          console.log(`[TOURNAMENT] Trainer ${result.winner.gameTag} defeated Mewtwo and won the Tournament!`);
+          io.emit("tournament_ended", {
+            winnerTag: result.winner.gameTag,
+            winnerId: result.winner.userId,
+            timestamp: Date.now(),
+          });
+        }
+
+        socket.emit("boss_turn_resolved", result);
+      } catch (err) {
+        console.error("[Boss Attack Error]:", err);
+        socket.emit("boss_battle_error", { message: "Boss turn calculation failed" });
+      }
+    });
 
     // Handle Disconnect
     socket.on("disconnect", async () => {

@@ -6,6 +6,8 @@ import Link from "next/link";
 import PokemonSprite from "@/components/ui/pokemon-sprite";
 import { getSocket, connectSocket, disconnectSocket } from "@/lib/socket";
 import { calculateDamage } from "@/lib/battle";
+import EvolutionModal from "@/components/dashboard/evolution-modal";
+import MoveLearnModal from "@/components/dashboard/move-learn-modal";
 
 interface BattleMove {
   attack_id?: string;
@@ -71,6 +73,7 @@ interface BattleState {
   player2?: BattlePlayerState;
   logs: string[];
   lastRoundEvents?: any;
+  progression?: any;
 }
 
 export default function BattleArenaPage() {
@@ -83,6 +86,11 @@ export default function BattleArenaPage() {
   const [error, setError] = useState<string | null>(null);
   const [isLockedIn, setIsLockedIn] = useState<boolean>(false);
   const [selectedMoveName, setSelectedMoveName] = useState<string | null>(null);
+
+  // Progression & Evolution Modals
+  const [settlementData, setSettlementData] = useState<any>(null);
+  const [showEvolutionModal, setShowEvolutionModal] = useState<boolean>(false);
+  const [showMoveLearnModal, setShowMoveLearnModal] = useState<boolean>(false);
 
   // 20s Attack Timer
   const [timeLeft, setTimeLeft] = useState<number>(20);
@@ -185,7 +193,7 @@ export default function BattleArenaPage() {
   // 2. Auto-redirect countdown to Dashboard when battle finishes
   const isFinished = battleState?.status === "FINISHED";
   useEffect(() => {
-    if (!isFinished) return;
+    if (!isFinished || showEvolutionModal || showMoveLearnModal) return;
 
     const timer = setInterval(() => {
       setReturnCountdown((prev) => {
@@ -199,7 +207,7 @@ export default function BattleArenaPage() {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [isFinished]);
+  }, [isFinished, showEvolutionModal, showMoveLearnModal]);
 
   // 2. Real-time 20-second Round Timer Synchronizer
   useEffect(() => {
@@ -325,7 +333,17 @@ export default function BattleArenaPage() {
         }
       }
 
+      if (state.progression) {
+        setSettlementData(state.progression);
+      }
+
       setBattleState(state);
+    }
+
+    function onBattleSettlement(settlement: any) {
+      if (settlement) {
+        setSettlementData(settlement);
+      }
     }
 
     function onBattleError(err: { message: string }) {
@@ -333,10 +351,12 @@ export default function BattleArenaPage() {
     }
 
     socket.on("battle_state", onBattleState);
+    socket.on("battle_settlement", onBattleSettlement);
     socket.on("battle_error", onBattleError);
 
     return () => {
       socket.off("battle_state", onBattleState);
+      socket.off("battle_settlement", onBattleSettlement);
       socket.off("battle_error", onBattleError);
       disconnectSocket();
     };
@@ -495,6 +515,11 @@ export default function BattleArenaPage() {
   const coinBet = Number(battleState.coin_bet ?? battleState.betAmount ?? roomBet ?? 10);
   const pot = battleState.pot || coinBet * 2;
   const roundNum = battleState.round || 1;
+
+  const myProgression = settlementData?.players?.[currentUserId] || battleState?.progression?.players?.[currentUserId];
+  const effectiveOppLevel = Number(oppUser?.poke?.level || oppLevel || 1);
+  const fallbackXP = isWinner ? effectiveOppLevel * 20 : effectiveOppLevel * 10;
+  const displayXP = myProgression?.earnedXP ?? fallbackXP;
 
   const getHpBarColor = (pct: number) => {
     if (pct > 50) return "bg-[#22c55e]";
@@ -740,14 +765,56 @@ export default function BattleArenaPage() {
           {/* ----------------- 4 RETRO PIXEL ATTACK BUTTONS (Beside Player) ----------------- */}
           <div className="w-full sm:w-[420px] max-w-full">
             {isFinished ? (
-              /* Victory / Defeat Pixel Banner */
-              <div className="bg-[#1e293b] border-[4px] border-black p-4 sm:p-5 shadow-[6px_6px_0_#000] text-center space-y-3">
+              /* Victory / Defeat Pixel Banner with XP & Level Progression */
+              <div className="bg-[#1e293b] border-[4px] border-black p-4 sm:p-5 shadow-[6px_6px_0_#000] text-center space-y-2.5">
                 <div className={`text-base sm:text-lg font-black uppercase tracking-wider ${isWinner ? "text-[#4ade80]" : "text-[#f87171]"}`}>
                   {isWinner ? "VICTORY! ENEMY FAINTED" : "DEFEAT! YOUR POKÉMON FAINTED"}
                 </div>
-                <div className="text-xs font-bold text-[#fef3c7]">
-                  {isWinner ? `You won ${coinBet} coins!` : `You lost ${coinBet} coins.`}
+
+                {/* Coins & XP Row */}
+                <div className="flex items-center justify-center gap-3 text-xs font-bold text-[#fef3c7]">
+                  <span className="text-[#ffe272]">
+                    {isWinner ? `+${coinBet} Coins` : `-${coinBet} Coins`}
+                  </span>
+                  <span className="text-gray-500">•</span>
+                  <span className="text-[#38bdf8] font-mono">
+                    +{displayXP} XP
+                  </span>
                 </div>
+
+                {/* Level Up Banner */}
+                {myProgression?.levelUp?.leveledUp && (
+                  <div className="py-1 px-2.5 rounded-lg bg-[#eab308]/20 border border-[#eab308] text-[#ffe272] text-[11px] font-black animate-pulse">
+                    ⭐ LEVEL UP! Lv. {myProgression.levelUp.previousLevel} ➔ Lv. {myProgression.levelUp.newLevel}!
+                  </div>
+                )}
+
+                {/* Evolution Ready Button */}
+                {myProgression?.evolution?.isEligible && (
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowEvolutionModal(true)}
+                      className="cursor-pointer px-4 py-2 rounded-xl bg-linear-to-r from-[#ffe272] to-[#f59e0b] border-2 border-black text-black font-press-start text-[10px] uppercase shadow-[0_4px_0_#92400e] animate-bounce"
+                    >
+                      ✨ EVOLUTION READY! ✨
+                    </button>
+                  </div>
+                )}
+
+                {/* Move Learning Button */}
+                {myProgression?.pendingMoveReplacements && myProgression.pendingMoveReplacements.length > 0 && (
+                  <div className="pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowMoveLearnModal(true)}
+                      className="cursor-pointer px-3.5 py-1.5 rounded-xl bg-[#38bdf8] hover:bg-[#0284c7] border-2 border-black text-black font-press-start text-[9px] uppercase shadow-[0_3px_0_#0284c7]"
+                    >
+                      NEW MOVE DISCOVERED!
+                    </button>
+                  </div>
+                )}
+
                 <div className="pt-1">
                   <button
                     type="button"
@@ -855,6 +922,47 @@ export default function BattleArenaPage() {
         </div>
 
       </div>
+
+      {/* Evolution Confirmation Modal */}
+      {showEvolutionModal && myProgression?.evolution?.candidates?.[0] && (
+        <EvolutionModal
+          userPokemonId={myProgression.userPokemonId}
+          candidate={myProgression.evolution.candidates[0]}
+          onEvolutionComplete={(name, newSprite) => {
+            setShowEvolutionModal(false);
+            setBattleState((curr) => {
+              if (!curr) return null;
+              const copy = { ...curr };
+              const p1 = copy.user1 || copy.player1;
+              const p2 = copy.user2 || copy.player2;
+              const me = (p1?.id || p1?.userId) === currentUserId ? p1 : p2;
+              if (me?.poke) {
+                me.poke.name = name;
+                me.poke.sprite_url = newSprite;
+              }
+              return copy;
+            });
+          }}
+          onDecline={() => setShowEvolutionModal(false)}
+        />
+      )}
+
+      {/* Move Learn / Replace Modal */}
+      {showMoveLearnModal && myProgression?.pendingMoveReplacements?.[0] && (
+        <MoveLearnModal
+          userPokemonId={myProgression.userPokemonId}
+          pokemonName={myPokeName}
+          unlockedMove={myProgression.pendingMoveReplacements[0]}
+          equippedMoves={myMoves.map((m, idx) => ({
+            slot: idx + 1,
+            name: m.name,
+            damage: m.damage,
+            pp: m.pp,
+            type: m.type,
+          }))}
+          onComplete={() => setShowMoveLearnModal(false)}
+        />
+      )}
     </main>
   );
 }

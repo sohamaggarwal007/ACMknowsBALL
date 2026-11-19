@@ -37,6 +37,18 @@ export default function LandingScreen() {
   const [deckWarning, setDeckWarning] = useState<string | null>(null);
   const [isShopOpen, setIsShopOpen] = useState(false);
   const [isBagOpen, setIsBagOpen] = useState(false);
+  const [tournamentWinner, setTournamentWinner] = useState<{ gameTag: string; userId: string } | null>(null);
+
+  useEffect(() => {
+    fetch("/api/boss/status")
+      .then((res) => res.json())
+      .then((json) => {
+        if (json.data?.isOver && json.data?.winner) {
+          setTournamentWinner(json.data.winner);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const handleOpenShop = () => {
     setIsShopOpen(true);
@@ -177,6 +189,18 @@ export default function LandingScreen() {
   const displayName = playerProfile?.game_tag || "TRAINER";
   const displayCoins = playerProfile?.coins;
 
+  // Boss Battle unlocking logic (Requires 3 Pokémon with combined cumulative XP >= 30,000 (~1.5-2 hrs of PvP))
+  const MEWTWO_REQUIRED_XP = 30000;
+  const teamList = playerProfile?.team || [];
+  const combinedTeamXp = teamList.slice(0, 3).reduce((sum, p) => {
+    const lvl = Number(p.level || 1);
+    const cumulativeLevelXp = 50 * (lvl - 1) * lvl;
+    const currentXp = Number(p.xp || 0);
+    return sum + cumulativeLevelXp + currentXp;
+  }, 0);
+  const isTeamReady = teamList.length === 3;
+  const isBossUnlocked = isTeamReady && combinedTeamXp >= MEWTWO_REQUIRED_XP;
+
   return (
     <main className="relative min-h-screen w-full overflow-hidden select-none bg-[url('/landing_page_background.png')] bg-cover bg-center bg-no-repeat [image-rendering:pixelated]">
 
@@ -213,7 +237,12 @@ export default function LandingScreen() {
             : ""
           }`}
       >
-        <header className="fixed top-3 left-4 right-4 z-30 flex items-start justify-between pointer-events-none">
+        {tournamentWinner && (
+          <div className="fixed top-0 left-0 right-0 z-50 bg-[#eab308] border-b-2 border-black text-black font-mono font-black text-xs sm:text-sm py-1.5 px-4 text-center shadow-lg animate-pulse">
+            🏆 TOURNAMENT CONCLUDED: Trainer <span className="underline">{tournamentWinner.gameTag}</span> defeated Mewtwo and won the championship! 🏆
+          </div>
+        )}
+        <header className={`fixed ${tournamentWinner ? "top-10" : "top-3"} left-4 right-4 z-30 flex items-start justify-between pointer-events-none transition-all`}>
 
           {/* Trainer Info Box (Top Left) */}
           <div className="pointer-events-auto rounded-2xl border-2 border-[#3e1d08] bg-[#6d3b14]/90 px-4 py-2 text-left shadow-[0_4px_0_#2b1203]">
@@ -375,9 +404,11 @@ export default function LandingScreen() {
               </span>
             )}
             <PixelButton
-              variant={(playerProfile?.team?.length ?? 0) === 3 ? "magenta" : "locked"}
+              variant={tournamentWinner ? "locked" : (playerProfile?.team?.length ?? 0) === 3 ? "magenta" : "locked"}
               size="xl"
+              disabled={Boolean(tournamentWinner)}
               onClick={() => {
+                if (tournamentWinner) return;
                 const teamCount = playerProfile?.team?.length ?? 0;
                 if (teamCount !== 3) {
                   setDeckWarning(
@@ -392,13 +423,32 @@ export default function LandingScreen() {
                 setIsBetModalOpen(true);
               }}
             >
-              PLAY
+              {tournamentWinner ? "CONCLUDED" : "PLAY"}
             </PixelButton>
           </div>
 
-          <PixelButton variant="locked" size="lg" disabled>
-            BOSS
-          </PixelButton>
+          <div className="flex flex-col items-center">
+            <PixelButton
+              variant={tournamentWinner ? "locked" : isBossUnlocked ? "magenta" : "locked"}
+              size="lg"
+              disabled={Boolean(tournamentWinner) || !isBossUnlocked}
+              onClick={() => {
+                if (isBossUnlocked && !tournamentWinner) {
+                  router.push("/boss_battle");
+                }
+              }}
+              className={!tournamentWinner && isBossUnlocked ? "animate-pulse shadow-[0_4px_0_#881337]" : ""}
+            >
+              BOSS {tournamentWinner ? "🏆" : isBossUnlocked ? "⚔️" : "🔒"}
+            </PixelButton>
+            {!tournamentWinner && !isBossUnlocked && (
+              <span className="text-[9px] sm:text-[10px] font-bold text-[#fef3c7] bg-black/70 px-2 py-0.5 rounded-md mt-1 border border-[#6b21a8] whitespace-nowrap">
+                {!isTeamReady
+                  ? "Deck (3/3) Needed"
+                  : `${Math.floor(combinedTeamXp).toLocaleString()} / ${MEWTWO_REQUIRED_XP.toLocaleString()} XP`}
+              </span>
+            )}
+          </div>
         </footer>
 
         {/* Battle Deck Builder Modal */}

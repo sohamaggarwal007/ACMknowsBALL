@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getPokemonSpriteUrl } from "@/lib/pokemon/sprites";
 import { BadRequestError, NotFoundError } from "@/lib/api/errors";
+import { executeEvolution } from "@/lib/progression/executeEvolution";
 
 export interface ShopPokemonItem {
   id: string;
@@ -702,16 +703,20 @@ export async function useInventoryItem(
       );
     }
 
-    await supabase
-      .from("user_pokemon")
-      .update({
-        pokemon_id: evoObj.to_pokemon_id,
-        current_hp: evoObj.to?.hp ?? ownedPoke.current_hp,
-      })
-      .eq("id", userPokemonId);
+    const evoResult = await executeEvolution({
+      supabase,
+      userId,
+      userPokemonId,
+      targetPokemonId: evoObj.to_pokemon_id,
+      itemId,
+    });
 
-    const newName = evoObj.to?.name?.toUpperCase() || "a new Pokémon";
-    message = `${ownedPoke.pokemon?.name?.toUpperCase()} evolved into ${newName}!`;
+    return {
+      success: true,
+      message: `${ownedPoke.pokemon?.name?.toUpperCase()} evolved into ${evoResult.newSpeciesName}!`,
+      remaining_quantity: evoResult.itemConsumed?.remainingQuantity ?? Math.max(0, ownedItem.quantity - 1),
+      evolution: evoResult,
+    };
   }
 
   // Decrement item quantity in user_items
