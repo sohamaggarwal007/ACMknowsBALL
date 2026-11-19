@@ -876,7 +876,7 @@ export default function BattleArenaPage() {
               maxHp={myMaxHp}
               hpPct={myHpPct}
               gameTag={myUser?.gameTag || "YOU"}
-              xp={Number(myPoke.xp || 0)}
+              xp={Number((myPoke as any)?.xp || 0)}
               xpToNextLevel={getRequiredXP(myLevel)}
               team={myTeam}
               activePokemonIndex={myActiveIndex}

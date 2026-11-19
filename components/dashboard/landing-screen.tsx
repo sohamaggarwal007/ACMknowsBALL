@@ -643,6 +643,7 @@ export default function LandingScreen() {
             setPlayerProfile((prev) => (prev ? { ...prev, coins: newCoins } : null))
           }
           onPokemonBought={checkUserStatus}
+          onPokemonEvolved={checkUserStatus}
         />
 
         {/* Dedicated Trainer Bag / Inventory Modal */}

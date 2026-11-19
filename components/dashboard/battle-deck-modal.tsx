@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import PokemonSprite from "@/components/ui/pokemon-sprite";
 import PixelButton from "@/components/ui/pixel-button";
 import type { UserPokemonRecord } from "@/lib/services/pokemon.service";
@@ -22,6 +22,7 @@ export default function BattleDeckModal({
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
 
   // Load user deck on open
   useEffect(() => {
@@ -62,6 +63,18 @@ export default function BattleDeckModal({
       isMounted = false;
     };
   }, [isOpen]);
+
+  // Filtered Pokémon collection
+  const filteredDeck = useMemo(() => {
+    if (!searchQuery.trim()) return deck;
+    const q = searchQuery.toLowerCase().trim();
+    return deck.filter((p) => {
+      const name = (p.nickname || p.pokemon?.name || "").toLowerCase();
+      const type1 = (p.pokemon?.type1 || "").toLowerCase();
+      const type2 = (p.pokemon?.type2 || "").toLowerCase();
+      return name.includes(q) || type1.includes(q) || type2.includes(q);
+    });
+  }, [deck, searchQuery]);
 
   if (!isOpen) return null;
 
@@ -142,7 +155,7 @@ export default function BattleDeckModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm select-none">
-      <div className="relative w-full max-w-2xl rounded-3xl border-4 border-[#3e1d08] bg-[#6d3b14] p-3 shadow-[0_8px_0_#2b1203,0_20px_35px_rgba(0,0,0,0.8)]">
+      <div className="relative w-full max-w-4xl rounded-3xl border-4 border-[#3e1d08] bg-[#6d3b14] p-3 shadow-[0_8px_0_#2b1203,0_20px_35px_rgba(0,0,0,0.8)]">
         {/* Ribbon Header Badge */}
         <div className="absolute -top-4 left-1/2 -translate-x-1/2 z-10 w-fit">
           <div className="rounded-xl border-2 border-[#15803d] bg-[#22c55e] px-6 py-1 shadow-[0_3px_0_#14532d]">
@@ -153,27 +166,87 @@ export default function BattleDeckModal({
         </div>
 
         {/* Modal Inner Container */}
-        <div className="rounded-2xl border-2 border-[#8b4513] bg-gradient-to-b from-[#8f4e20] to-[#6a3411] p-5 sm:p-6 text-center pt-7 max-h-[85vh] overflow-y-auto">
+        <div className="rounded-2xl border-2 border-[#8b4513] bg-gradient-to-b from-[#8f4e20] to-[#6a3411] p-4 sm:p-6 text-center pt-7 max-h-[85vh] overflow-y-auto custom-scrollbar">
           {/* Header Info */}
-          <div className="mb-4">
+          <div className="mb-3">
             <h2 className="text-xl sm:text-2xl font-black tracking-wider text-[#ffe272] uppercase drop-shadow-[2px_2px_0_#3e1d08]">
               CHOOSE 3 BATTLE POKÉMON
             </h2>
             <p className="text-xs sm:text-sm text-[#fef3c7]/80 mt-1">
-              Select 3 active Pokémon from your collection to place on the battle platforms.
+              Select 3 active Pokémon from your entire collection to place on the battle platforms.
             </p>
 
-            <div className="mt-2 inline-flex items-center gap-2 rounded-xl bg-black/40 px-3 py-1 border border-[#fef3c7]/20">
-              <span className="text-xs font-bold text-[#fef3c7]">SELECTED:</span>
-              <span
-                className={`text-sm font-black ${
-                  selectedIds.length === 3 ? "text-[#4ade80]" : "text-[#f87171]"
-                }`}
-              >
-                {selectedIds.length} / 3
+            <div className="mt-2 inline-flex items-center gap-3 rounded-xl bg-black/40 px-3 py-1 border border-[#fef3c7]/20 flex-wrap justify-center">
+              <span className="text-[11px] font-mono text-[#cbb393]">
+                COLLECTION: <strong className="text-[#ffe272]">{deck.length}</strong> POKÉMON
+              </span>
+              <span className="text-[11px] font-mono text-[#cbb393]">•</span>
+              <span className="text-xs font-bold text-[#fef3c7]">
+                ACTIVE SLOTS:{" "}
+                <span
+                  className={`font-black ${
+                    selectedIds.length === 3 ? "text-[#4ade80]" : "text-[#f87171]"
+                  }`}
+                >
+                  {selectedIds.length} / 3
+                </span>
               </span>
             </div>
           </div>
+
+          {/* 3 Active Battle Platforms Preview */}
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 max-w-md mx-auto mb-4 bg-black/40 p-2.5 rounded-2xl border border-[#ffe272]/30 shadow-[inset_0_2px_4px_rgba(0,0,0,0.6)]">
+            {[0, 1, 2].map((idx) => {
+              const pokeId = selectedIds[idx];
+              const poke = deck.find((p) => p.id === pokeId);
+              return (
+                <div
+                  key={idx}
+                  onClick={() => poke && handleToggleSelect(poke.id)}
+                  className={`flex flex-col items-center justify-center p-2 rounded-xl border-2 transition-all cursor-pointer ${
+                    poke
+                      ? "border-[#22c55e] bg-[#14532d]/40 hover:bg-[#14532d]/60 shadow-[0_2px_0_#14532d]"
+                      : "border-dashed border-[#ffe272]/30 bg-black/20"
+                  }`}
+                >
+                  <span className="text-[8px] font-press-start text-[#ffe272] uppercase font-bold">
+                    SLOT {idx + 1}
+                  </span>
+                  {poke ? (
+                    <>
+                      <div className="h-12 w-12 flex items-center justify-center my-0.5">
+                        <PokemonSprite
+                          pokemonId={poke.pokemon?.sprite_url || poke.pokemon?.id || poke.pokemon_id}
+                          name={poke.nickname || poke.pokemon?.name || "Pokémon"}
+                          size={44}
+                        />
+                      </div>
+                      <span className="text-[9px] font-bold text-[#fef3c7] truncate max-w-full">
+                        {poke.nickname || poke.pokemon?.name}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-[9px] text-[#fef3c7]/50 font-bold py-3.5">
+                      EMPTY
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Search bar for larger collections */}
+          {deck.length > 6 && (
+            <div className="mb-4 max-w-xs mx-auto">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search collection..."
+                className="w-full bg-black/50 border border-[#8b4513] rounded-xl px-3 py-1.5 text-xs text-[#ffe272] placeholder-[#a89078] focus:outline-none focus:border-[#ffe272]"
+              />
+            </div>
+          )}
 
           {/* Error Message */}
           {errorMessage && (
@@ -189,7 +262,7 @@ export default function BattleDeckModal({
                 You have {deck.length} of 3 Pokémon needed to battle.
               </p>
               <p className="text-[11px] text-[#ffe272] mt-0.5 font-bold">
-                Visit the Shop to recruit more Pokémon with your coins!
+                Visit the Poké Market to recruit more Pokémon with your coins!
               </p>
             </div>
           )}
@@ -214,9 +287,9 @@ export default function BattleDeckModal({
               <p className="text-xs text-[#fef3c7]/70">Complete onboarding to choose your starter Pokémon.</p>
             </div>
           ) : (
-            /* Pokemon Collection Grid (Up to 6 slots) */
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 mb-5">
-              {deck.map((poke) => {
+            /* Pokemon Collection Grid - All Owned Pokemon */
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 mb-5">
+              {filteredDeck.map((poke) => {
                 const isSelected = selectedIds.includes(poke.id);
                 const slotIndex = selectedIds.indexOf(poke.id);
                 const pokeName = poke.nickname || poke.pokemon?.name || "Pokémon";
@@ -337,11 +410,7 @@ export default function BattleDeckModal({
               disabled={selectedIds.length !== 3 || isSaving}
               onClick={handleSaveDeck}
             >
-              {isSaving
-                ? "SAVING DECK..."
-                : selectedIds.length === 3
-                ? "CONFIRM BATTLE DECK (3/3)"
-                : `SELECT 3 POKÉMON (${selectedIds.length}/3)`}
+              {isSaving ? "SAVING..." : "CONFIRM BATTLE DECK"}
             </PixelButton>
           </div>
         </div>

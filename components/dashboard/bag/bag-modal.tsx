@@ -226,14 +226,8 @@ export default function BagModal({
 
           {/* Subheader info badges */}
           <div className="flex items-center justify-center gap-2 sm:gap-3 mt-1 flex-wrap">
-            <span
-              className={`text-[10px] sm:text-xs font-mono font-bold px-2.5 py-0.5 rounded-full border ${
-                userDeck.length >= 6
-                  ? "bg-[#7f1d1d]/70 text-[#fca5a5] border-[#ef4444]/60"
-                  : "bg-black/40 text-[#fef08a] border-[#eab308]/40"
-              }`}
-            >
-              DECK: {userDeck.length}/6 POKÉMON (3 FOR BATTLE)
+            <span className="text-[10px] sm:text-xs font-mono font-bold px-2.5 py-0.5 rounded-full border bg-black/40 text-[#fef08a] border-[#eab308]/40">
+              COLLECTION: {userDeck.length} POKÉMON (3 FOR BATTLE)
             </span>
             <span className="text-[10px] sm:text-xs font-mono font-bold bg-black/40 text-[#a5f3fc] px-2.5 py-0.5 rounded-full border border-[#0891b2]/40">
               OWNED ITEMS: {totalItemCount}

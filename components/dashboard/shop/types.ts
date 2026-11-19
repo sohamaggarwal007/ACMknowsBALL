@@ -1,5 +1,31 @@
-export type ShopTab = "pokemon" | "items";
+export type ShopTab = "pokemon" | "evolve";
 export type RarityKey = "premium" | "rare" | "starter" | "uncommon" | "common";
+
+export interface EeveeEvolution {
+  evolutionId: string;
+  fromPokemonId: string;
+  targetPokemon: {
+    id: string;
+    pokedex_id: number;
+    name: string;
+    types: string[];
+    hp: number;
+    attack: number;
+    defense: number;
+    special_attack?: number;
+    special_defense?: number;
+    speed: number;
+    sprite_url: number | string;
+  };
+  stone: {
+    id: string;
+    name: string;
+    category: string;
+    sprite_url: string;
+    evolution_item?: string | null;
+  };
+  price: number;
+}
 
 export interface ShopPokemon {
   id: string;
@@ -37,6 +63,7 @@ export interface ShopModalProps {
   onCoinsChange?: (newCoins: number) => void;
   ownedPokemonIds?: (string | number)[];
   onPokemonBought?: (pokemon: any) => void;
+  onPokemonEvolved?: (result: any) => void;
   onPotionBought?: (potion: any) => void;
   onGemStoneBought?: (stone: any) => void;
 }
