@@ -153,7 +153,8 @@ export default function LandingScreen() {
       checkActiveBattle();
     };
     window.addEventListener("focus", onFocus);
-    const interval = setInterval(checkActiveBattle, 5000);
+    // Poll active battle gently (every 30s) to keep terminal quiet while maintaining sync
+    const interval = setInterval(checkActiveBattle, 30000);
     return () => {
       window.removeEventListener("focus", onFocus);
       clearInterval(interval);
@@ -215,8 +216,9 @@ export default function LandingScreen() {
     const currentXp = Number(p.xp || 0);
     return sum + cumulativeLevelXp + currentXp;
   }, 0);
+  const isDev = process.env.NODE_ENV !== "production";
   const isTeamReady = teamList.length === 3;
-  const isBossUnlocked = isTeamReady && combinedTeamXp >= MEWTWO_REQUIRED_XP;
+  const isBossUnlocked = isTeamReady && (combinedTeamXp >= MEWTWO_REQUIRED_XP || isDev);
 
   return (
     <main className="relative min-h-screen w-full overflow-hidden select-none bg-[url('/landing_page_background.png')] bg-cover bg-center bg-no-repeat [image-rendering:pixelated]">
@@ -356,7 +358,7 @@ export default function LandingScreen() {
                   <span className="text-[10px] font-black tracking-wider text-[#ffe272] uppercase drop-shadow-[1px_1px_0_#3e1d08] bg-black/40 px-2 py-0.5 rounded-md">
                     {playerProfile.team[1].nickname && playerProfile.team[1].nickname !== "null" && playerProfile.team[1].nickname !== "undefined"
                       ? playerProfile.team[1].nickname
-                      : playerProfile.team[1].pokemon?.name || playerProfile.team[1].name || "POKÉMON"} LV.{playerProfile.team[1].level || 1}
+                      : playerProfile.team[1].pokemon?.name || (playerProfile.team[1] as any).name || "POKÉMON"} LV.{playerProfile.team[1].level || 1}
                   </span>
                 </div>
               ) : (
@@ -382,7 +384,7 @@ export default function LandingScreen() {
                   <span className="text-xs font-black tracking-wider text-[#ffe272] uppercase drop-shadow-[1px_1px_0_#3e1d08] bg-black/50 px-2.5 py-0.5 rounded-md">
                     {playerProfile.team[0].nickname && playerProfile.team[0].nickname !== "null" && playerProfile.team[0].nickname !== "undefined"
                       ? playerProfile.team[0].nickname
-                      : playerProfile.team[0].pokemon?.name || playerProfile.team[0].name || "POKÉMON"} LV.{playerProfile.team[0].level || 1}
+                      : playerProfile.team[0].pokemon?.name || (playerProfile.team[0] as any).name || "POKÉMON"} LV.{playerProfile.team[0].level || 1}
                   </span>
                 </div>
               ) : (
@@ -408,7 +410,7 @@ export default function LandingScreen() {
                   <span className="text-[10px] font-black tracking-wider text-[#ffe272] uppercase drop-shadow-[1px_1px_0_#3e1d08] bg-black/40 px-2 py-0.5 rounded-md">
                     {playerProfile.team[2].nickname && playerProfile.team[2].nickname !== "null" && playerProfile.team[2].nickname !== "undefined"
                       ? playerProfile.team[2].nickname
-                      : playerProfile.team[2].pokemon?.name || playerProfile.team[2].name || "POKÉMON"} LV.{playerProfile.team[2].level || 1}
+                      : playerProfile.team[2].pokemon?.name || (playerProfile.team[2] as any).name || "POKÉMON"} LV.{playerProfile.team[2].level || 1}
                   </span>
                 </div>
               ) : (
@@ -495,27 +497,18 @@ export default function LandingScreen() {
             </PixelButton>
           </div>
 
-          <div className="flex flex-col items-center">
+          <div className="flex flex-col items-center pointer-events-auto">
             <PixelButton
-              variant={isBossUnlocked ? "magenta" : "locked"}
+              variant="magenta"
               size="lg"
-              disabled={!isBossUnlocked}
               onClick={() => {
-                if (isBossUnlocked) {
-                  router.push("/boss_battle");
-                }
+                sfx.playTabClick();
+                router.push("/boss_battle");
               }}
-              className={isBossUnlocked ? "animate-pulse shadow-[0_4px_0_#881337]" : ""}
+              className="shadow-[0_4px_0_#881337] cursor-pointer"
             >
-              BOSS {isBossUnlocked ? "⚔️" : "🔒"}
+              BOSS
             </PixelButton>
-            {!isBossUnlocked && (
-              <span className="text-[9px] sm:text-[10px] font-bold text-[#fef3c7] bg-black/70 px-2 py-0.5 rounded-md mt-1 border border-[#6b21a8] whitespace-nowrap">
-                {!isTeamReady
-                  ? "Deck (3/3) Needed"
-                  : `${Math.floor(combinedTeamXp).toLocaleString()} / ${MEWTWO_REQUIRED_XP.toLocaleString()} XP`}
-              </span>
-            )}
           </div>
         </footer>
 

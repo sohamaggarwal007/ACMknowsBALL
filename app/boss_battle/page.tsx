@@ -2,9 +2,8 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import PixelButton from "@/components/ui/pixel-button";
 import PokemonSprite from "@/components/ui/pokemon-sprite";
-import { getPokemonSpriteUrl } from "@/lib/pokemon/sprites";
+import { getTypeBadgeStyle } from "@/components/battle/battle-helpers";
 import { io, Socket } from "socket.io-client";
 
 interface PokeMove {
@@ -29,19 +28,22 @@ interface TeamMember {
   moves: PokeMove[];
 }
 
-const MEWTWO_MAX_HP = 850;
-const MEWTWO_LEVEL = 50;
+const DEFAULT_MEWTWO_MAX_HP = 3500;
+const DEFAULT_MEWTWO_LEVEL = 70;
 
 export default function BossBattlePage() {
   const router = useRouter();
   const socketRef = useRef<Socket | null>(null);
 
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [activeIdx, setActiveIdx] = useState(0);
 
   // Mewtwo State
-  const [mewtwoHp, setMewtwoHp] = useState(MEWTWO_MAX_HP);
+  const [mewtwoMaxHp, setMewtwoMaxHp] = useState(DEFAULT_MEWTWO_MAX_HP);
+  const [mewtwoLevel, setMewtwoLevel] = useState(DEFAULT_MEWTWO_LEVEL);
+  const [mewtwoHp, setMewtwoHp] = useState(DEFAULT_MEWTWO_MAX_HP);
   const [mewtwoStatus, setMewtwoStatus] = useState<string | null>(null);
 
   // Floating damage indicators
@@ -57,6 +59,10 @@ export default function BossBattlePage() {
   const [screenShake, setScreenShake] = useState(false);
   const [battleMessage, setBattleMessage] = useState<string>("LEGENDARY RAID: MEWTWO CHALLENGES YOU!");
 
+  // Switch Drawer State
+  const [isSwitchOpen, setIsSwitchOpen] = useState(false);
+  const [isForcedSwitch, setIsForcedSwitch] = useState(false);
+
   // Modals
   const [gameOver, setGameOver] = useState<"VICTORY" | "DEFEAT" | null>(null);
 
@@ -71,17 +77,22 @@ export default function BossBattlePage() {
         const json = await res.json();
 
         if (!res.ok || !json.data?.success) {
-          router.push("/dashboard");
+          const err = json.error || json.data?.error || "Could not initialize boss battle.";
+          console.error("Boss init failed:", err);
+          setErrorMessage(err);
+          setLoading(false);
           return;
         }
 
         const session = json.data.session;
         setTeam(session.team || []);
         setActiveIdx(session.activeIdx || 0);
-        setMewtwoHp(session.mewtwoHp ?? MEWTWO_MAX_HP);
-      } catch (err) {
+        if (session.mewtwoMaxHp) setMewtwoMaxHp(session.mewtwoMaxHp);
+        if (session.mewtwoLevel) setMewtwoLevel(session.mewtwoLevel);
+        setMewtwoHp(session.mewtwoHp ?? session.mewtwoMaxHp ?? DEFAULT_MEWTWO_MAX_HP);
+      } catch (err: any) {
         console.error("Boss init error:", err);
-        router.push("/dashboard");
+        setErrorMessage(err?.message || "Failed to connect to boss arena.");
       } finally {
         setLoading(false);
       }
@@ -142,14 +153,17 @@ export default function BossBattlePage() {
         setMewtwoHp(data.mewtwoHp);
 
         if (data.effectiveness === "super_effective") {
-          setBattleMessage("⚡ IT'S SUPER EFFECTIVE! ⚡");
+          setBattleMessage("IT'S SUPER EFFECTIVE!");
         }
 
         // Check Victory
         if (data.outcome === "VICTORY") {
           setTimeout(() => {
             setGameOver("VICTORY");
-            setBattleMessage(data.message || "MEWTWO WAS DEFEATED!");
+            setBattleMessage("MEWTWO DEFEATED!");
+            setTimeout(() => {
+              router.push("/dashboard");
+            }, 2000);
           }, 800);
           return;
         }
@@ -157,8 +171,8 @@ export default function BossBattlePage() {
         // Mewtwo Counter-Attack Reaction
         setTimeout(() => {
           if (data.bossHealed > 0) {
-            setMewtwoStatus("+90 HP");
-            setBattleMessage("MEWTWO used RECOVER! Health restored.");
+            setMewtwoStatus("+250 HP");
+            setBattleMessage("MEWTWO used RECOVER!");
             setTimeout(() => {
               setMewtwoStatus(null);
               setAnimState("none");
@@ -180,15 +194,22 @@ export default function BossBattlePage() {
               if (data.outcome === "DEFEAT") {
                 setTimeout(() => {
                   setGameOver("DEFEAT");
-                  setBattleMessage("Your entire team has fainted...");
-                }, 800);
+                  setBattleMessage("Your team fainted.");
+                  setTimeout(() => {
+                    router.push("/dashboard");
+                  }, 1500);
+                }, 700);
+              } else if (data.needsSwitch) {
+                setTimeout(() => {
+                  setAnimState("none");
+                  setBattleMessage(`${data.faintedPokemonName || "Your Pokémon"} fainted! Choose your next Pokémon!`);
+                  setIsForcedSwitch(true);
+                  setIsSwitchOpen(true);
+                }, 700);
               } else {
                 setTimeout(() => {
                   setAnimState("none");
                   setTurn("player");
-                  if (data.nextPokemonName) {
-                    setBattleMessage(`Go! ${data.nextPokemonName}!`);
-                  }
                 }, 700);
               }
             }, 500);
@@ -202,7 +223,75 @@ export default function BossBattlePage() {
     }
   };
 
-  const mewtwoHpPct = Math.max(0, Math.min(100, (mewtwoHp / MEWTWO_MAX_HP) * 100));
+  // Execute Player Switch (Manual or Forced after Faint)
+  const handleSelectSwitch = async (targetIndex: number) => {
+    if (targetIndex === activeIdx) return;
+    const targetPoke = team[targetIndex];
+    if (!targetPoke || targetPoke.currentHp <= 0) return;
+
+    setIsSwitchOpen(false);
+    setTurn("boss");
+    setAnimState("none");
+    setBattleMessage(`Switching to ${targetPoke.name}...`);
+
+    try {
+      const res = await fetch("/api/boss/switch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetIdx: targetIndex }),
+      });
+      const json = await res.json();
+      const data = json.data;
+
+      if (!res.ok || !data) {
+        setTurn("player");
+        setIsForcedSwitch(false);
+        return;
+      }
+
+      setActiveIdx(data.activeIdx);
+      if (data.team) setTeam(data.team);
+      setBattleMessage(data.message || `Go, ${targetPoke.name}!`);
+
+      if (data.bossMove && data.bossDmg > 0) {
+        setTimeout(() => {
+          setAnimState("boss-attack");
+          setBattleMessage(`MEWTWO attacked with ${data.bossMove}!`);
+
+          setTimeout(() => {
+            setAnimState("player-hit");
+            triggerShake();
+            triggerFloatingNumber("player", data.bossDmg, "text-red-400");
+
+            if (data.outcome === "DEFEAT") {
+              setTimeout(() => {
+                setGameOver("DEFEAT");
+                setBattleMessage("Your team fainted.");
+                setTimeout(() => {
+                  router.push("/dashboard");
+                }, 1500);
+              }, 700);
+            } else {
+              setTimeout(() => {
+                setAnimState("none");
+                setTurn("player");
+                setIsForcedSwitch(false);
+              }, 600);
+            }
+          }, 500);
+        }, 600);
+      } else {
+        setIsForcedSwitch(false);
+        setTurn("player");
+      }
+    } catch (err) {
+      console.error("Switch error:", err);
+      setTurn("player");
+      setIsForcedSwitch(false);
+    }
+  };
+
+  const mewtwoHpPct = Math.max(0, Math.min(100, (mewtwoHp / mewtwoMaxHp) * 100));
   const playerHpPct = activePokemon ? Math.max(0, Math.min(100, (activePokemon.currentHp / activePokemon.maxHp) * 100)) : 0;
 
   const getHpColor = (pct: number) => {
@@ -210,6 +299,23 @@ export default function BossBattlePage() {
     if (pct > 20) return "bg-[#eab308]";
     return "bg-[#ef4444]";
   };
+
+  if (errorMessage) {
+    return (
+      <main className="min-h-screen w-full flex flex-col items-center justify-center bg-black/90 text-white font-mono p-4 gap-4">
+        <div className="bg-red-950/80 border-2 border-red-500 rounded-xl p-6 max-w-md text-center shadow-lg">
+          <p className="text-[#ffe272] text-xl font-black mb-2 uppercase">Arena Notice</p>
+          <p className="text-red-300 font-bold mb-4">{errorMessage}</p>
+          <button
+            onClick={() => router.push("/dashboard")}
+            className="bg-[#ffe272] hover:bg-[#ffd700] text-black font-black px-4 py-2 rounded-lg transition-transform active:scale-95 cursor-pointer"
+          >
+            ← BACK TO DASHBOARD
+          </button>
+        </div>
+      </main>
+    );
+  }
 
   if (loading || !activePokemon) {
     return (
@@ -303,33 +409,33 @@ export default function BossBattlePage() {
 
       {/* BATTLE ARENA */}
       <section className="relative flex-1 w-full max-w-5xl mx-auto flex flex-col justify-between my-2">
-        {/* TOP RIGHT: MEWTWO BOSS PLATFORM */}
-        <div className="self-end flex flex-col items-end mr-4 sm:mr-12 -mt-1">
-          {/* Boss Stats Card */}
-          <div className="bg-[#18181b]/95 border-2 border-[#7e22ce] rounded-xl px-4 py-2 shadow-[0_4px_0_#4c1d95] min-w-[230px] sm:min-w-[280px]">
+        {/* UPPER ROW: MEWTWO SECTION (Top Left: Stats, Top Right: Mewtwo Platform) */}
+        <div className="relative w-full flex items-start justify-between min-h-[160px] sm:min-h-[190px]">
+          {/* Mewtwo Stats Card (Left) */}
+          <div className="bg-[#18181b]/95 border-[3px] border-black rounded-lg p-2.5 sm:p-3 shadow-[4px_4px_0_#000] min-w-[210px] sm:min-w-[260px] ml-2 sm:ml-6 mt-1">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs sm:text-sm font-black text-[#f472b6] tracking-wider">MEWTWO</span>
-              <span className="text-[10px] font-black bg-[#6b21a8] text-[#f5d0fe] px-2 py-0.5 rounded">
-                LV. {MEWTWO_LEVEL}
+              <span className="text-[10px] font-black bg-[#6b21a8] text-[#f5d0fe] px-2 py-0.5 border border-black">
+                LV. {mewtwoLevel}
               </span>
             </div>
 
             {/* Boss HP Bar */}
-            <div className="w-full bg-black/70 rounded-full h-3.5 border border-black/80 mt-1.5 overflow-hidden p-0.5">
+            <div className="w-full bg-black/80 h-3 border-2 border-black mt-2 overflow-hidden p-0.5">
               <div
-                className={`h-full rounded-full transition-all duration-300 ${getHpColor(mewtwoHpPct)}`}
+                className={`h-full transition-all duration-300 ${getHpColor(mewtwoHpPct)}`}
                 style={{ width: `${mewtwoHpPct}%` }}
               />
             </div>
-            <div className="flex justify-between items-center text-[10px] font-bold text-neutral-300 mt-0.5">
-              <span className="text-[#ec4899] font-black">PSYCHIC</span>
-              <span>{mewtwoHp} / {MEWTWO_MAX_HP} HP</span>
+            <div className="flex justify-between items-center text-[10px] font-bold text-neutral-300 mt-1">
+              <span className="text-[#ec4899] font-black uppercase">PSYCHIC</span>
+              <span className="font-mono">{mewtwoHp} / {mewtwoMaxHp} HP</span>
             </div>
           </div>
 
-          {/* Mewtwo Sprite with Psychic Glow */}
+          {/* Mewtwo Sprite & Platform (Brought closer to center-right) */}
           <div
-            className={`relative mt-2 flex flex-col items-center ${
+            className={`relative flex flex-col items-center mr-8 sm:mr-24 mt-2 sm:mt-4 ${
               animState === "boss-attack" ? "anim-boss-lunge" : animState === "boss-hit" ? "anim-hit-shake" : ""
             }`}
           >
@@ -341,7 +447,7 @@ export default function BossBattlePage() {
             )}
 
             {mewtwoStatus && (
-              <span className="absolute -top-6 text-sm font-black text-[#22c55e] animate-bounce bg-black/80 px-2 py-0.5 rounded border border-[#22c55e]">
+              <span className="absolute -top-7 text-sm font-black text-[#22c55e] animate-bounce bg-black/80 px-2 py-0.5 rounded border border-[#22c55e]">
                 {mewtwoStatus}
               </span>
             )}
@@ -351,8 +457,8 @@ export default function BossBattlePage() {
                 pokemonId={150}
                 src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/showdown/150.gif"
                 name="Mewtwo"
-                size={145}
-                className="h-32 w-32 sm:h-44 sm:w-44 drop-shadow-[0_12px_12px_rgba(0,0,0,0.85)]"
+                size={160}
+                className="h-36 w-36 sm:h-48 sm:w-48 drop-shadow-[0_12px_12px_rgba(0,0,0,0.85)]"
               />
             </div>
 
@@ -361,124 +467,233 @@ export default function BossBattlePage() {
           </div>
         </div>
 
-        {/* BOTTOM LEFT: PLAYER ACTIVE POKÉMON PLATFORM */}
-        <div className="self-start flex flex-col items-start ml-4 sm:ml-12 mb-2">
-          {/* Player Sprite */}
-          <div
-            className={`relative flex flex-col items-center ${
-              animState === "player-attack" ? "anim-player-lunge" : animState === "player-hit" ? "anim-hit-shake" : ""
-            }`}
-          >
-            {/* Floating Damage Popup on Player */}
-            {floatingDamage && floatingDamage.target === "player" && (
-              <span className={`absolute -top-10 text-2xl font-black ${floatingDamage.color} anim-float-dmg drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]`}>
-                -{floatingDamage.amount}
-              </span>
-            )}
+        {/* LOWER ROW: PLAYER SECTION & ACTION PANEL */}
+        <div className="relative w-full flex items-end justify-between min-h-[200px] sm:min-h-[240px] gap-4">
+          {/* Player Active Pokémon & Stats (Bottom Left) */}
+          <div className="flex flex-col items-start gap-1 ml-2 sm:ml-6 mb-1">
+            {/* Player Stats HUD */}
+            <div className="bg-[#18181b]/95 border-[3px] border-black rounded-lg p-2.5 sm:p-3 shadow-[4px_4px_0_#000] min-w-[200px] sm:min-w-[250px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs sm:text-sm font-black text-[#86efac] tracking-wider">{activePokemon.name}</span>
+                <span className="text-[10px] font-black bg-[#166534] text-[#dcfce7] px-2 py-0.5 border border-black">
+                  LV. {activePokemon.level}
+                </span>
+              </div>
 
-            <PokemonSprite
-              pokemonId={activePokemon.spriteUrl}
-              src={getPokemonSpriteUrl(activePokemon.spriteUrl)}
-              name={activePokemon.name}
-              size={135}
-              className="h-28 w-28 sm:h-36 sm:w-36 drop-shadow-[0_8px_8px_rgba(0,0,0,0.8)]"
-            />
-            {/* Platform Shadow */}
-            <div className="-mt-3 h-6 w-32 sm:w-44 rounded-[50%] bg-[#15803d]/75 blur-[1px] border-2 border-[#22c55e] shadow-[0_4px_0_#14532d]" />
+              {/* HP Bar */}
+              <div className="w-full bg-black/80 h-3 border-2 border-black mt-2 overflow-hidden p-0.5">
+                <div
+                  className={`h-full transition-all duration-300 ${getHpColor(playerHpPct)}`}
+                  style={{ width: `${playerHpPct}%` }}
+                />
+              </div>
+              <div className="flex justify-between items-center text-[10px] font-bold text-neutral-300 mt-1">
+                <span className="uppercase text-emerald-400 font-black">{activePokemon.type}</span>
+                <span className="font-mono">{activePokemon.currentHp} / {activePokemon.maxHp} HP</span>
+              </div>
+            </div>
+
+            {/* Player Sprite Stage */}
+            <div
+              className={`relative flex flex-col items-center ml-2 sm:ml-4 ${
+                animState === "player-attack" ? "anim-player-lunge" : animState === "player-hit" ? "anim-hit-shake" : ""
+              }`}
+            >
+              {floatingDamage && floatingDamage.target === "player" && (
+                <span className={`absolute -top-10 text-2xl font-black ${floatingDamage.color} anim-float-dmg drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]`}>
+                  -{floatingDamage.amount}
+                </span>
+              )}
+
+              <PokemonSprite
+                pokemonId={activePokemon.spriteUrl}
+                name={activePokemon.name}
+                view="back"
+                animated={true}
+                size={175}
+                className="h-36 w-36 sm:h-48 sm:w-48 drop-shadow-[0_12px_10px_rgba(0,0,0,0.8)]"
+              />
+              <div className="-mt-3 h-6 w-36 sm:w-48 rounded-[50%] bg-[#15803d]/75 blur-[1px] border-2 border-[#22c55e] shadow-[0_4px_0_#14532d]" />
+            </div>
           </div>
 
-          {/* Player Stats Card */}
-          <div className="bg-[#18181b]/95 border-2 border-[#15803d] rounded-xl px-4 py-2 shadow-[0_4px_0_#14532d] min-w-[210px] sm:min-w-[260px] mt-1">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs sm:text-sm font-black text-[#86efac] tracking-wider">{activePokemon.name}</span>
-              <span className="text-[10px] font-black bg-[#166534] text-[#dcfce7] px-2 py-0.5 rounded">
-                LV. {activePokemon.level}
-              </span>
+          {/* Right Action Panel: Message + 4 Moves + Switch Button */}
+          <div className="w-full sm:w-[420px] max-w-full flex flex-col gap-2 mr-2 sm:mr-6 mb-1">
+            {/* Battle Message Toast */}
+            <div className="bg-black/90 border-[3px] border-black text-[#ffe272] text-xs font-black px-3 py-1.5 rounded text-center uppercase tracking-wide shadow-[3px_3px_0_#000]">
+              {battleMessage}
             </div>
 
-            {/* HP Bar */}
-            <div className="w-full bg-black/70 rounded-full h-3.5 border border-black/80 mt-1.5 overflow-hidden p-0.5">
-              <div
-                className={`h-full rounded-full transition-all duration-300 ${getHpColor(playerHpPct)}`}
-                style={{ width: `${playerHpPct}%` }}
-              />
+            {/* 4 Attack Buttons Grid - Pixelated PvP Style */}
+            <div className="bg-black/70 p-2 border-[3px] border-black shadow-[4px_4px_0_#000] grid grid-cols-2 gap-2">
+              {activePokemon.moves.slice(0, 4).map((move, i) => {
+                const noPP = move.current_pp <= 0;
+                const isDisabled = turn !== "player" || Boolean(gameOver) || noPP;
+
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    disabled={isDisabled}
+                    onClick={() => handlePlayerAttack(i)}
+                    className={`
+                      cursor-pointer p-2 sm:p-2.5 border-[3px] text-left flex flex-col justify-between transition-all select-none
+                      ${
+                        noPP
+                          ? "bg-[#64748b] border-black text-gray-400 opacity-60 cursor-not-allowed shadow-none"
+                          : turn !== "player" || Boolean(gameOver)
+                          ? "bg-gray-300 border-gray-500 text-gray-500 opacity-60 cursor-not-allowed shadow-none"
+                          : "bg-[#f8fafc] hover:bg-[#fef08a] border-black text-black shadow-[3px_3px_0_#000] active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_#000]"
+                      }
+                    `}
+                  >
+                    <div className="flex items-center justify-between w-full">
+                      <span className="text-xs sm:text-sm font-black uppercase truncate text-black">
+                        {move.name}
+                      </span>
+                      <span className="font-mono text-gray-600 font-bold text-[9px]">
+                        PWR {move.damage}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between text-[9px] font-bold mt-1.5 w-full">
+                      <span className={`px-1.5 py-0.5 uppercase text-[8px] font-black border border-black ${getTypeBadgeStyle(move.type)}`}>
+                        {move.type || "NORMAL"}
+                      </span>
+                      <span className="font-mono font-bold text-gray-700 text-[9px]">
+                        PP {move.current_pp}/{move.pp}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
-            <div className="flex justify-between items-center text-[10px] font-bold text-neutral-300 mt-0.5">
-              <span className="uppercase text-emerald-400">{activePokemon.type}</span>
-              <span>{activePokemon.currentHp} / {activePokemon.maxHp} HP</span>
-            </div>
+
+            {/* Manual Switch Button */}
+            <button
+              type="button"
+              disabled={turn !== "player" || Boolean(gameOver)}
+              onClick={() => {
+                setIsForcedSwitch(false);
+                setIsSwitchOpen(true);
+              }}
+              className="w-full cursor-pointer py-2 bg-[#38bdf8] hover:bg-[#0284c7] disabled:bg-gray-400 disabled:cursor-not-allowed text-black font-black text-xs uppercase border-[3px] border-black shadow-[3px_3px_0_#000] active:translate-x-0.5 active:translate-y-0.5 tracking-wider"
+            >
+              ⇄ SWITCH POKÉMON
+            </button>
           </div>
         </div>
       </section>
 
-      {/* FOOTER: Move Selector & Action Status */}
-      <footer className="w-full max-w-4xl mx-auto z-20 flex flex-col gap-2">
-        {/* Battle Message Toast */}
-        <div className="bg-black/85 border border-[#b45309] text-[#ffe272] text-xs sm:text-sm font-black px-4 py-1.5 rounded-lg text-center uppercase tracking-wide shadow-lg">
-          {battleMessage}
-        </div>
-
-        {/* 4 Attack Buttons Grid */}
-        <div className="grid grid-cols-2 gap-2 sm:gap-3">
-          {activePokemon.moves.slice(0, 4).map((move, i) => (
-            <PixelButton
-              key={i}
-              variant={turn === "player" && !gameOver && move.current_pp > 0 ? "yellow" : "locked"}
-              size="md"
-              disabled={turn !== "player" || Boolean(gameOver) || move.current_pp <= 0}
-              onClick={() => handlePlayerAttack(i)}
-              className="!py-2 flex flex-col items-center justify-center transition-transform active:scale-95"
-            >
-              <span className="text-xs sm:text-sm font-black tracking-wider text-black">{move.name}</span>
-              <div className="flex items-center gap-2 text-[9px] font-bold text-neutral-800">
-                <span className="uppercase font-black text-amber-950">{move.type}</span>
-                <span>PWR: {move.damage}</span>
-                <span>PP: {move.current_pp}/{move.pp}</span>
+      {/* SWITCH POKÉMON DRAWER MODAL */}
+      {isSwitchOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs select-none">
+          <div className="relative w-full max-w-md bg-[#f8fafc] border-[4px] border-black p-4 sm:p-6 shadow-[8px_8px_0_#000] space-y-3">
+            <div className="flex items-center justify-between border-b-2 border-black pb-2">
+              <div>
+                <h2 className="text-sm sm:text-base font-black uppercase text-black">
+                  {isForcedSwitch ? "CHOOSE NEXT POKÉMON" : "SWITCH POKÉMON"}
+                </h2>
+                <p className="text-[10px] font-bold text-gray-600">
+                  {isForcedSwitch
+                    ? "Your Pokémon fainted! Select a conscious Pokémon to continue."
+                    : "Switching uses your turn! Mewtwo will attack the incoming Pokémon."}
+                </p>
               </div>
-            </PixelButton>
-          ))}
-        </div>
-      </footer>
-
-      {/* MODAL: VICTORY OR DEFEAT */}
-      {gameOver && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div
-            className={`border-4 rounded-2xl p-6 text-center max-w-md w-full shadow-2xl ${
-              gameOver === "VICTORY" ? "bg-[#14532d] border-[#22c55e]" : "bg-[#7f1d1d] border-[#ef4444]"
-            }`}
-          >
-            <h2 className="text-2xl sm:text-3xl font-black text-white uppercase tracking-wider mb-2">
-              {gameOver === "VICTORY"
-                ? "🏆 RAID CONQUERED! 🏆"
-                : "💀 YOUR TEAM FAINTED 💀"}
-            </h2>
-
-            <p className="text-xs sm:text-sm font-bold text-[#fef3c7] mb-6">
-              {gameOver === "VICTORY"
-                ? "You conquered Mewtwo! Earned 100 Coins, 150 Score & 500 XP!"
-                : "Mewtwo's psychic power overwhelmed your Pokémon. Level up your team in PvP battles and try again!"}
-            </p>
-
-            <div className="flex justify-center gap-3">
-              {gameOver === "DEFEAT" && (
-                <PixelButton
-                  variant="yellow"
-                  size="md"
-                  onClick={() => router.push("/dashboard")}
+              {!isForcedSwitch && (
+                <button
+                  type="button"
+                  onClick={() => setIsSwitchOpen(false)}
+                  className="cursor-pointer px-2 py-0.5 bg-gray-200 hover:bg-gray-300 text-black text-xs font-black border-2 border-black"
                 >
-                  TRAIN MORE IN PVP
-                </PixelButton>
+                  ✕
+                </button>
               )}
-
-              <PixelButton
-                variant="magenta"
-                size="md"
-                onClick={() => router.push("/dashboard")}
-              >
-                RETURN TO ARENA
-              </PixelButton>
             </div>
+
+            {/* Team Cards */}
+            <div className="space-y-2">
+              {team.map((poke, idx) => {
+                const isActive = idx === activeIdx;
+                const isFainted = poke.currentHp <= 0;
+
+                return (
+                  <div
+                    key={poke.id || idx}
+                    className={`p-2.5 border-[3px] border-black flex items-center justify-between ${
+                      isFainted
+                        ? "bg-red-50/60 opacity-60"
+                        : isActive
+                        ? "bg-amber-100 border-amber-600"
+                        : "bg-white hover:bg-amber-50"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 flex items-center justify-center bg-gray-100 border-2 border-black">
+                        <PokemonSprite
+                          pokemonId={poke.spriteUrl}
+                          name={poke.name}
+                          view="front"
+                          size={40}
+                          animated={false}
+                        />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-black uppercase text-black">{poke.name}</span>
+                          <span className="text-[9px] font-bold bg-black text-[#ffe272] px-1 py-0.2 rounded">
+                            LV. {poke.level}
+                          </span>
+                        </div>
+                        <span className="text-[10px] font-mono text-gray-700 block">
+                          {poke.currentHp} / {poke.maxHp} HP
+                        </span>
+                      </div>
+                    </div>
+
+                    <div>
+                      {isActive ? (
+                        <span className="text-[10px] font-black bg-amber-400 text-black px-2 py-1 border border-black uppercase">
+                          ACTIVE
+                        </span>
+                      ) : isFainted ? (
+                        <span className="text-[10px] font-black bg-red-600 text-white px-2 py-1 border border-black uppercase">
+                          FAINTED
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleSelectSwitch(idx)}
+                          className="cursor-pointer px-3 py-1 bg-[#22c55e] hover:bg-[#16a34a] text-black font-black text-xs uppercase border-2 border-black shadow-[2px_2px_0_#000] active:translate-x-0.5 active:translate-y-0.5"
+                        >
+                          SEND OUT
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MINIMAL GAME OVER OVERLAY - AUTO-DIRECT */}
+      {gameOver && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 select-none">
+          <div className="bg-[#1e293b] border-[4px] border-black p-6 shadow-[6px_6px_0_#000] text-center max-w-xs w-full space-y-2 animate-bounce">
+            <h2
+              className={`text-2xl font-black uppercase tracking-wider ${
+                gameOver === "VICTORY" ? "text-[#4ade80]" : "text-[#f87171]"
+              }`}
+            >
+              {gameOver === "VICTORY" ? "VICTORY" : "DEFEAT"}
+            </h2>
+            <p className="text-xs font-bold text-[#fef3c7]">
+              {gameOver === "VICTORY"
+                ? "Mewtwo defeated! Returning..."
+                : "Your team fainted. Returning..."}
+            </p>
           </div>
         </div>
       )}
