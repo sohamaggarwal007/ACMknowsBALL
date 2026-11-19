@@ -18,7 +18,7 @@ COPY . .
 EXPOSE 3000
 
 ENV PORT=3000
-ENV HOSTNAME="0.0.0.0"
+ENV HOSTNAME="mewtwo.acmthapar.in"
 ENV NODE_ENV=development
 
 # Run the custom Node.js server with Next.js and Socket.io
