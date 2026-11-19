@@ -1,13 +1,24 @@
 import { apiHandler, requireAuth, BadRequestError } from "@/lib/api";
 import { executeEvolution } from "@/lib/progression";
+import { evolveEeveeWithStone } from "@/lib/services";
 
 export const POST = apiHandler(async (request: Request) => {
   const { user, adminSupabase, supabase } = await requireAuth();
   const body = await request.json().catch(() => ({}));
-  const { userPokemonId, targetPokemonId, itemId } = body;
+  const { userPokemonId, targetPokemonId, itemId, useCoins } = body;
 
   if (!userPokemonId || !targetPokemonId) {
     throw new BadRequestError("Missing required parameters: userPokemonId and targetPokemonId.");
+  }
+
+  if (useCoins) {
+    const result = await evolveEeveeWithStone(
+      adminSupabase || supabase,
+      user.id,
+      userPokemonId,
+      targetPokemonId
+    );
+    return result;
   }
 
   const result = await executeEvolution({

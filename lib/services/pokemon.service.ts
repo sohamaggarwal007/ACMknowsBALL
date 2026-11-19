@@ -456,7 +456,7 @@ export async function getUserTeam(
 		// Ensure minimum level is 1 and capped at 100
 		let safeLvl = Math.min(100, Math.max(1, Number(row.level != null ? row.level : 1)));
 		if (row.level !== safeLvl) {
-			supabase.from("user_pokemon").update({ level: safeLvl }).eq("id", row.id).then(() => {}).catch(() => {});
+			Promise.resolve(supabase.from("user_pokemon").update({ level: safeLvl }).eq("id", row.id)).catch(() => {});
 			row.level = safeLvl;
 		}
 
@@ -505,7 +505,7 @@ export async function getUserTeam(
 					availableNatural.sort((a: any, b: any) => (a.unlock_level || 0) - (b.unlock_level || 0));
 
 					// Re-assign in DB
-					supabase.from("user_pokemon_moves").delete().eq("user_pokemon_id", row.id).then(async () => {
+					Promise.resolve(supabase.from("user_pokemon_moves").delete().eq("user_pokemon_id", row.id)).then(async () => {
 						const toInsert = availableNatural.map((sn: any, idx: number) => ({
 							user_pokemon_id: row.id,
 							attack_id: sn.attack_id,
@@ -581,7 +581,7 @@ export async function getUserTeam(
 }
 
 /**
- * Fetches all Pokémon in the player's collection (up to 6 deck slots).
+ * Fetches all Pokémon in the player's collection (unlimited).
  */
 export async function getUserDeck(
 	supabase: SupabaseClient,
@@ -619,8 +619,7 @@ export async function getUserDeck(
     `,
 		)
 		.eq("user_id", userId)
-		.order("acquired_at", { ascending: true })
-		.limit(12);
+		.order("acquired_at", { ascending: true });
 
 	if (error) {
 		console.error("[getUserDeck Error]:", error);
@@ -691,20 +690,8 @@ export async function getUserDeck(
 		movesByUpId[m.user_pokemon_id].push(m);
 	}
 
-	// Deduplicate by pokemon_id so player never sees multiple copies of the same Pokémon
-	const seenSpecies = new Set<string>();
-	const uniqueRows: any[] = [];
-	for (const row of rows) {
-		const key = String(row.pokemon_id);
-		if (!seenSpecies.has(key)) {
-			seenSpecies.add(key);
-			uniqueRows.push(row);
-			if (uniqueRows.length >= 6) break;
-		}
-	}
-
-	return uniqueRows.map((row) => {
-		const poke = row.pokemon;
+	return (rows as any[]).map((row) => {
+		const poke: any = Array.isArray(row.pokemon) ? row.pokemon[0] : row.pokemon;
 		const userMoves = movesByUpId[row.id] || [];
 		const formattedMoves: UserPokemonMove[] = userMoves.map((m: any) => {
 			const maxPp = Number(m.attacks?.pp ?? m.pp ?? 30);

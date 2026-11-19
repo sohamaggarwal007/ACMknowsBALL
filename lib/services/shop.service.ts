@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getPokemonSpriteUrl } from "@/lib/pokemon/sprites";
 import { BadRequestError, NotFoundError } from "@/lib/api/errors";
 import { executeEvolution } from "@/lib/progression/executeEvolution";
-import { calculatePokemonStats } from "@/lib/progression/calculatePokemonStats";
+import { calculatePokemonStats, calculateUpdatedHp } from "@/lib/progression/calculatePokemonStats";
 
 export interface ShopPokemonItem {
   id: string;
@@ -261,25 +261,7 @@ export async function buyShopPokemon(
   pokemonId: string,
   customPrice?: number
 ) {
-  // 1. Try secure atomic SECURITY DEFINER RPC first if user session client is available
-  try {
-    const { data: rpcData, error: rpcError } = await supabase.rpc(
-      "buy_shop_pokemon",
-      { p_pokemon_id: pokemonId }
-    );
-
-    if (!rpcError && rpcData?.success) {
-      return {
-        success: true,
-        coins: rpcData.coins,
-        pokemon: { id: rpcData.user_pokemon_id, name: rpcData.pokemon_name },
-      };
-    }
-  } catch {
-    // Gracefully fall through to server-side TypeScript database implementation
-  }
-
-  // 2. Verify user record and coins
+  // 1. Verify user record and coins
   const { data: userRow, error: userError } = await supabase
     .from("users")
     .select("coins")
@@ -292,7 +274,7 @@ export async function buyShopPokemon(
 
   const currentCoins = Number(userRow.coins ?? 0);
 
-  // 3. Determine authoritative price: check shop_pokemon first, then customPrice, then base stats
+  // 2. Determine authoritative price: check shop_pokemon first, then customPrice, then base stats
   let price: number | null = null;
   const { data: shopPoke } = await supabase
     .from("shop_pokemon")
@@ -305,10 +287,10 @@ export async function buyShopPokemon(
     price = Number(shopPoke.price);
   }
 
-  // 4. Fetch species details from pokemon table
+  // 3. Fetch species details from pokemon table
   const { data: pokeBase, error: pokeBaseErr } = await supabase
     .from("pokemon")
-    .select("id, name, hp, attack, defense, speed")
+    .select("id, name, hp, attack, defense, special_attack, special_defense, speed")
     .eq("id", pokemonId)
     .maybeSingle();
 
@@ -335,19 +317,7 @@ export async function buyShopPokemon(
     );
   }
 
-  // 5. Check max 6 Pokemon limit
-  const { count } = await supabase
-    .from("user_pokemon")
-    .select("*", { count: "exact", head: true })
-    .eq("user_id", userId);
-
-  if ((count ?? 0) >= 6) {
-    throw new BadRequestError(
-      "Your deck already has 6 Pokémon (maximum limit)! You can only hold 6 Pokémon at a time, and choose 3 to battle."
-    );
-  }
-
-  // 6. Check duplicate ownership
+  // 4. Check duplicate ownership
   const { data: alreadyOwned } = await supabase
     .from("user_pokemon")
     .select("id")
@@ -359,7 +329,7 @@ export async function buyShopPokemon(
     throw new BadRequestError("You already own this Pokémon in your deck!");
   }
 
-  // 7. Check active count to auto-activate if under 3
+  // 5. Check active count to auto-activate if under 3
   const { count: activeCount } = await supabase
     .from("user_pokemon")
     .select("*", { count: "exact", head: true })
@@ -1043,4 +1013,401 @@ export async function getUserInventory(supabase: SupabaseClient, userId: string)
 }
 
 export { useInventoryItem as useItemOnPokemon };
+
+export interface EeveeEvolutionData {
+  evolutionId: string;
+  fromPokemonId: string;
+  targetPokemon: {
+    id: string;
+    pokedex_id: number;
+    name: string;
+    types: string[];
+    hp: number;
+    attack: number;
+    defense: number;
+    special_attack: number;
+    special_defense: number;
+    speed: number;
+    sprite_url: number | string;
+  };
+  stone: {
+    id: string;
+    name: string;
+    category: string;
+    sprite_url: string;
+    evolution_item?: string | null;
+  };
+  price: number;
+}
+
+/**
+ * Fetches all evolutions for Eevee directly from the database:
+ * Reads public.pokemon_evolutions, public.evolution_conditions, public.items, and public.shop_items.
+ */
+export async function getEeveeEvolutions(supabase: SupabaseClient): Promise<EeveeEvolutionData[]> {
+  // 1. Fetch Eevee species
+  const { data: eevee, error: eeveeErr } = await supabase
+    .from("pokemon")
+    .select("id, name, sprite_url, hp, attack, defense, special_attack, special_defense, speed")
+    .ilike("name", "eevee")
+    .maybeSingle();
+
+  if (eeveeErr || !eevee) {
+    throw new NotFoundError("Eevee species not found in database.");
+  }
+
+  // 2. Fetch types map
+  const { data: typesData } = await supabase.from("pokemon_types").select("id, name");
+  const typeMap = new Map((typesData || []).map((t: any) => [Number(t.id), t.name]));
+
+  // 3. Fetch evolutions starting from Eevee
+  const { data: rawEvos, error: evosErr } = await supabase
+    .from("pokemon_evolutions")
+    .select(`
+      id,
+      from_pokemon_id,
+      to_pokemon_id,
+      to_pokemon:pokemon!pokemon_evolutions_to_pokemon_id_fkey(
+        id,
+        name,
+        hp,
+        attack,
+        defense,
+        special_attack,
+        special_defense,
+        speed,
+        sprite_url,
+        type1_id,
+        type2_id
+      ),
+      conditions:evolution_conditions(
+        id,
+        condition_type,
+        condition_value,
+        condition_group,
+        required_item_id,
+        item:items(
+          id,
+          name,
+          category,
+          sprite_url,
+          evolution_item
+        )
+      )
+    `)
+    .eq("from_pokemon_id", eevee.id);
+
+  if (evosErr) {
+    throw new Error(`Failed to query Eevee evolutions: ${evosErr.message}`);
+  }
+
+  // 4. Fetch stone prices from shop_items
+  const { data: shopItems } = await supabase
+    .from("shop_items")
+    .select("item_id, price")
+    .eq("is_available", true);
+
+  const priceMap = new Map((shopItems || []).map((si: any) => [String(si.item_id), Number(si.price)]));
+
+  const evolutions: EeveeEvolutionData[] = [];
+
+  for (const evo of (rawEvos || []) as any[]) {
+    const toPoke = evo.to_pokemon;
+    if (!toPoke) continue;
+
+    // Find stone condition
+    const itemCond = (evo.conditions || []).find((c: any) => c.condition_type === "item" && c.item);
+    if (!itemCond || !itemCond.item) continue;
+
+    const rawStone = itemCond.item;
+    const stone: any = Array.isArray(rawStone) ? rawStone[0] : rawStone;
+    if (!stone) continue;
+    const price = priceMap.get(String(stone.id)) || 1000;
+
+    const types = [(toPoke.type1_id ? typeMap.get(Number(toPoke.type1_id)) || "NORMAL" : "NORMAL").toUpperCase()];
+    if (toPoke.type2_id && typeMap.has(Number(toPoke.type2_id))) {
+      types.push((typeMap.get(Number(toPoke.type2_id))!).toUpperCase());
+    }
+
+    const pokedexId =
+      typeof toPoke.sprite_url === "number"
+        ? toPoke.sprite_url
+        : parseInt(String(toPoke.sprite_url), 10) || 1;
+
+    evolutions.push({
+      evolutionId: evo.id,
+      fromPokemonId: eevee.id,
+      targetPokemon: {
+        id: toPoke.id,
+        pokedex_id: pokedexId,
+        name: toPoke.name.toUpperCase(),
+        types,
+        hp: toPoke.hp || 50,
+        attack: toPoke.attack || 50,
+        defense: toPoke.defense || 50,
+        special_attack: toPoke.special_attack || 50,
+        special_defense: toPoke.special_defense || 50,
+        speed: toPoke.speed || 50,
+        sprite_url: toPoke.sprite_url,
+      },
+      stone: {
+        id: stone.id,
+        name: stone.name,
+        category: stone.category,
+        sprite_url: stone.sprite_url || stone.name.toLowerCase().replace(/\s+/g, "-"),
+        evolution_item: stone.evolution_item,
+      },
+      price,
+    });
+  }
+
+  return evolutions;
+}
+
+/**
+ * Server-authoritative Eevee evolution using gemstone in the Poké Market:
+ * 1. Checks that the user owns userPokemonId and that its species is Eevee.
+ * 2. Verifies the evolution route and required gemstone from the database.
+ * 3. Verifies user has sufficient coins and deducts the gemstone price.
+ * 4. Updates species and calculates new HP.
+ * 5. Checks for any newly unlocked moves at the current level.
+ */
+export async function evolveEeveeWithStone(
+  supabase: SupabaseClient,
+  userId: string,
+  userPokemonId: string,
+  targetPokemonId: string
+) {
+  // 1. Fetch user pokemon with current stats
+  const { data: userPoke, error: upErr } = await supabase
+    .from("user_pokemon")
+    .select(`
+      id,
+      user_id,
+      pokemon_id,
+      nickname,
+      level,
+      xp,
+      current_hp,
+      bonus_attack,
+      bonus_defense,
+      bonus_speed,
+      pokemon:pokemon (
+        id,
+        name,
+        hp,
+        attack,
+        defense,
+        special_attack,
+        special_defense,
+        speed,
+        sprite_url
+      )
+    `)
+    .eq("id", userPokemonId)
+    .maybeSingle();
+
+  if (upErr || !userPoke) {
+    throw new NotFoundError("Pokémon not found in your collection.");
+  }
+
+  if (userPoke.user_id !== userId) {
+    throw new BadRequestError("You do not own this Pokémon.");
+  }
+
+  const currentSpecies = userPoke.pokemon as any;
+  if (!currentSpecies || currentSpecies.name?.toLowerCase() !== "eevee") {
+    throw new BadRequestError("Only Eevee can be evolved in the Poké Market evolution chamber.");
+  }
+
+  if (String(userPoke.pokemon_id).toLowerCase() === String(targetPokemonId).toLowerCase()) {
+    throw new BadRequestError("This Pokémon has already evolved into this species.");
+  }
+
+  // 2. Fetch target species from pokemon table
+  const { data: targetSpecies, error: targetErr } = await supabase
+    .from("pokemon")
+    .select("id, name, hp, attack, defense, special_attack, special_defense, speed, sprite_url, type1_id, type2_id")
+    .eq("id", targetPokemonId)
+    .maybeSingle();
+
+  if (targetErr || !targetSpecies) {
+    throw new NotFoundError("Target evolution species not found.");
+  }
+
+  // 3. Verify evolution path in pokemon_evolutions
+  const { data: evoRecord, error: evoErr } = await supabase
+    .from("pokemon_evolutions")
+    .select(`
+      id,
+      from_pokemon_id,
+      to_pokemon_id,
+      conditions:evolution_conditions (
+        id,
+        condition_type,
+        condition_group,
+        required_item_id,
+        item:items (
+          id,
+          name,
+          category,
+          sprite_url
+        )
+      )
+    `)
+    .eq("from_pokemon_id", userPoke.pokemon_id)
+    .eq("to_pokemon_id", targetPokemonId)
+    .maybeSingle();
+
+  if (evoErr || !evoRecord) {
+    throw new BadRequestError(
+      `Cannot evolve Eevee into ${targetSpecies.name.toUpperCase()}. Evolution route not found.`
+    );
+  }
+
+  // 4. Find gemstone and price
+  const itemCond = (evoRecord.conditions || []).find(
+    (c: any) => c.condition_type === "item" && c.item
+  );
+  const rawStone = itemCond?.item;
+  const stone: any = Array.isArray(rawStone) ? rawStone[0] : rawStone;
+
+  let price = 1000;
+  if (stone?.id) {
+    const { data: shopItem } = await supabase
+      .from("shop_items")
+      .select("price")
+      .eq("item_id", stone.id)
+      .maybeSingle();
+
+    if (shopItem?.price && Number(shopItem.price) > 0) {
+      price = Number(shopItem.price);
+    }
+  }
+
+  // 5. Verify coins
+  const { data: userRow, error: userErr } = await supabase
+    .from("users")
+    .select("coins")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (userErr || !userRow) {
+    throw new NotFoundError("User record not found.");
+  }
+
+  const currentCoins = Number(userRow.coins ?? 0);
+  if (currentCoins < price) {
+    throw new BadRequestError(
+      `Insufficient coins! You have ${currentCoins.toLocaleString()} coins, but need ${price.toLocaleString()} coins for ${stone?.name || "Evolution Stone"}.`
+    );
+  }
+
+  // 6. Calculate updated HP consistently
+  const currentLevel = Number(userPoke.level || 1);
+  const oldBaseHp = Number(currentSpecies.hp || 55);
+  const newBaseHp = Number(targetSpecies.hp || 65);
+  const { currentHp: updatedHp, maxHp } = calculateUpdatedHp({
+    oldBaseHp,
+    oldLevel: currentLevel,
+    newBaseHp,
+    newLevel: currentLevel,
+    currentHp: Number(userPoke.current_hp ?? oldBaseHp),
+  });
+
+  const nextCoins = currentCoins - price;
+
+  // 7. Atomic coin deduction
+  const { error: coinErr } = await supabase
+    .from("users")
+    .update({ coins: nextCoins, updated_at: new Date().toISOString() })
+    .eq("id", userId);
+
+  if (coinErr) {
+    throw new Error(`Failed to deduct coins: ${coinErr.message}`);
+  }
+
+  // 8. Update user_pokemon species & HP
+  const { error: updateErr } = await supabase
+    .from("user_pokemon")
+    .update({
+      pokemon_id: targetPokemonId,
+      current_hp: updatedHp,
+    })
+    .eq("id", userPokemonId)
+    .eq("user_id", userId);
+
+  if (updateErr) {
+    // Attempt refund in case of failure
+    await supabase.from("users").update({ coins: currentCoins }).eq("id", userId);
+    throw new Error(`Failed to evolve Pokémon: ${updateErr.message}`);
+  }
+
+  // 9. Check unlocked moves for evolved species at current level
+  const { data: equippedMoves } = await supabase
+    .from("user_pokemon_moves")
+    .select("attack_id")
+    .eq("user_pokemon_id", userPokemonId);
+
+  const equippedAttackIds = new Set<string>(
+    (equippedMoves || []).map((m: any) => String(m.attack_id))
+  );
+
+  const { data: evolvedAttacks } = await supabase
+    .from("pokemon_attacks")
+    .select(`
+      pokemon_id,
+      attack_id,
+      unlock_level,
+      learn_method,
+      attacks:attacks (
+        id,
+        name,
+        damage,
+        accuracy,
+        pp,
+        category,
+        type_id
+      )
+    `)
+    .eq("pokemon_id", targetPokemonId)
+    .eq("learn_method", "level_up")
+    .lte("unlock_level", currentLevel);
+
+  const unlockedMoves: any[] = [];
+  for (const atkRow of (evolvedAttacks || []) as any[]) {
+    const aid = String(atkRow.attack_id);
+    if (!equippedAttackIds.has(aid)) {
+      const a = atkRow.attacks;
+      unlockedMoves.push({
+        attack_id: aid,
+        name: a?.name ? String(a.name).toUpperCase() : "MOVE",
+        damage: Number(a?.damage || 0),
+        accuracy: Number(a?.accuracy ?? 100),
+        pp: Number(a?.pp || 20),
+        category: String(a?.category || "physical"),
+        unlock_level: Number(atkRow.unlock_level),
+        learn_method: "level_up",
+      });
+    }
+  }
+
+  return {
+    success: true,
+    userPokemonId,
+    oldSpeciesName: "EEVEE",
+    newSpeciesId: targetPokemonId,
+    newSpeciesName: String(targetSpecies.name || "").toUpperCase(),
+    newSpriteUrl: targetSpecies.sprite_url ?? 133,
+    level: currentLevel,
+    xp: Number(userPoke.xp || 0),
+    nickname: userPoke.nickname,
+    currentHp: updatedHp,
+    maxHp,
+    coins: nextCoins,
+    stoneUsed: stone ? { id: stone.id, name: stone.name } : null,
+    priceDeducted: price,
+    unlockedMoves,
+  };
+}
 

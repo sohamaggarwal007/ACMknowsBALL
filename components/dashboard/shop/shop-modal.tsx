@@ -3,15 +3,16 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { sfx } from "../shared/sound-effects";
 import ShopPokemonCard from "./shop-pokemon-card";
-import ShopItemCard from "./shop-item-card";
+import ShopEeveeEvolutionCard from "./shop-eevee-evolution-card";
+import PokemonSprite from "@/components/ui/pokemon-sprite";
+import ItemSprite from "@/components/ui/item-sprite";
 import {
   ShopTab,
   ShopPokemon,
-  ShopItem,
+  EeveeEvolution,
   ShopModalProps,
   RARITY_ORDER,
   RARITY_CONFIG,
-  ITEM_CATEGORIES,
 } from "./types";
 
 export default function ShopModal({
@@ -21,31 +22,37 @@ export default function ShopModal({
   onCoinsChange,
   ownedPokemonIds = [],
   onPokemonBought,
-  onPotionBought,
-  onGemStoneBought,
+  onPokemonEvolved,
 }: ShopModalProps) {
-  // 2 Primary Tabs: "pokemon" | "items" (NO total counts on buttons)
+  // Tabs: "pokemon" | "evolve"
   const [activeTab, setActiveTab] = useState<ShopTab>("pokemon");
 
-  // Filters
+  // Pokémon Filter
   const [rarityFilter, setRarityFilter] = useState<string>("all");
-  const [itemCategoryFilter, setItemCategoryFilter] = useState<string>("all");
 
   const [currentCoins, setCurrentCoins] = useState<number>(coins);
 
-  // Lazy loaded catalog states
+  // Pokémon Shop catalog
   const [shopPokemon, setShopPokemon] = useState<ShopPokemon[] | null>(null);
-  const [shopItems, setShopItems] = useState<ShopItem[] | null>(null);
   const [isPokemonLoading, setIsPokemonLoading] = useState<boolean>(false);
-  const [isItemsLoading, setIsItemsLoading] = useState<boolean>(false);
 
-  // Owned tracking
+  // Eevee Evolutions catalog from DB
+  const [eeveeEvolutions, setEeveeEvolutions] = useState<EeveeEvolution[] | null>(null);
+  const [isEvolutionsLoading, setIsEvolutionsLoading] = useState<boolean>(false);
+
+  // User Owned & Deck tracking
   const [ownedIds, setOwnedIds] = useState<Set<string | number>>(
     new Set(ownedPokemonIds)
   );
-  const [ownedItemCounts, setOwnedItemCounts] = useState<Record<string, number>>({});
   const [userDeckCount, setUserDeckCount] = useState<number>(0);
+  const [userEevees, setUserEevees] = useState<any[]>([]);
+  const [selectedEeveeId, setSelectedEeveeId] = useState<string | null>(null);
+
+  // Action states
   const [purchasingId, setPurchasingId] = useState<string | null>(null);
+  const [confirmingEvolution, setConfirmingEvolution] = useState<EeveeEvolution | null>(null);
+  const [isEvolving, setIsEvolving] = useState<boolean>(false);
+  const [evolutionSuccess, setEvolutionSuccess] = useState<any | null>(null);
 
   // Toast feedback
   const [toastMessage, setToastMessage] = useState<string>("Welcome to the Poké Market!");
@@ -69,7 +76,7 @@ export default function ShopModal({
     }, 4500);
   }, []);
 
-  // Fetch user inventory summary (to know what's owned and deck count)
+  // Fetch user inventory summary (track owned Pokémon, deck count, and Eevees owned)
   const loadUserInventorySummary = useCallback(async () => {
     try {
       const invRes = await fetch("/api/inventory");
@@ -77,12 +84,6 @@ export default function ShopModal({
         const invJson = await invRes.json();
         const invData = invJson.data || invJson;
         if (invData) {
-          const counts: Record<string, number> = {};
-          for (const item of invData.items || []) {
-            counts[item.item_id] = (counts[item.item_id] || 0) + item.quantity;
-          }
-          setOwnedItemCounts(counts);
-
           const deck = invData.pokemon || [];
           setUserDeckCount(deck.length);
 
@@ -96,6 +97,20 @@ export default function ShopModal({
             owned.add(id);
           }
           setOwnedIds(owned);
+
+          // Detect owned Eevee(s)
+          const eevees = deck.filter((p: any) => {
+            const speciesName = (p.pokemon?.name || p.name || "").toLowerCase();
+            return speciesName === "eevee";
+          });
+          setUserEevees(eevees);
+          if (eevees.length > 0) {
+            setSelectedEeveeId((prev) =>
+              prev && eevees.some((e: any) => e.id === prev) ? prev : eevees[0].id
+            );
+          } else {
+            setSelectedEeveeId(null);
+          }
         }
       }
     } catch (err) {
@@ -123,39 +138,47 @@ export default function ShopModal({
     }
   }, [showToast]);
 
-  // Lazy fetch Items shop data on demand
-  const loadItemsData = useCallback(async () => {
-    setIsItemsLoading(true);
+  // Lazy fetch Eevee Evolutions from DB on demand
+  const loadEeveeEvolutions = useCallback(async () => {
+    setIsEvolutionsLoading(true);
     try {
-      const res = await fetch("/api/shop/items");
+      const res = await fetch("/api/shop/evolve");
       if (res.ok) {
         const json = await res.json();
         const data = json.data || json;
-        setShopItems(data.items || []);
+        setEeveeEvolutions(data.evolutions || []);
       } else {
-        throw new Error("Failed to load shop items");
+        throw new Error("Failed to load Eevee evolutions");
       }
     } catch (err: any) {
-      console.error("Items shop fetch error:", err);
-      showToast("Failed to load shop items", true);
+      console.error("Eevee evolutions fetch error:", err);
+      showToast("Failed to load evolutions from database", true);
     } finally {
-      setIsItemsLoading(false);
+      setIsEvolutionsLoading(false);
     }
   }, [showToast]);
 
-  // When modal opens, load inventory summary and lazy-fetch ONLY the currently active tab
+  // When modal opens, load inventory summary and fetch active tab
   useEffect(() => {
     if (!isOpen) return;
     loadUserInventorySummary();
 
     if (activeTab === "pokemon" && !shopPokemon) {
       loadPokemonData();
-    } else if (activeTab === "items" && !shopItems) {
-      loadItemsData();
+    } else if (activeTab === "evolve" && !eeveeEvolutions) {
+      loadEeveeEvolutions();
     }
-  }, [isOpen, activeTab, shopPokemon, shopItems, loadUserInventorySummary, loadPokemonData, loadItemsData]);
+  }, [
+    isOpen,
+    activeTab,
+    shopPokemon,
+    eeveeEvolutions,
+    loadUserInventorySummary,
+    loadPokemonData,
+    loadEeveeEvolutions,
+  ]);
 
-  // Tab switch handlers: lazy fetch ONLY when clicked
+  // Tab switch handlers
   const handleSelectPokemonTab = () => {
     sfx.playTabClick();
     setActiveTab("pokemon");
@@ -164,11 +187,11 @@ export default function ShopModal({
     }
   };
 
-  const handleSelectItemsTab = () => {
+  const handleSelectEvolveTab = () => {
     sfx.playTabClick();
-    setActiveTab("items");
-    if (!shopItems) {
-      loadItemsData();
+    setActiveTab("evolve");
+    if (!eeveeEvolutions) {
+      loadEeveeEvolutions();
     }
   };
 
@@ -179,19 +202,10 @@ export default function ShopModal({
       return;
     }
 
-    if (userDeckCount >= 6) {
-      sfx.playError();
-      showToast(
-        "Deck is full (6/6)! You can only hold 6 Pokémon at a time.",
-        true
-      );
-      return;
-    }
-
     if (currentCoins < pokemon.price) {
       sfx.playError();
       showToast(
-        `Not enough coins! Need ${pokemon.price - currentCoins} more.`,
+        `Not enough coins! Need ${(pokemon.price - currentCoins).toLocaleString()} more.`,
         true
       );
       return;
@@ -236,52 +250,60 @@ export default function ShopModal({
     }
   };
 
-  // Buy Item
-  const handleBuyItem = async (item: ShopItem) => {
-    if (currentCoins < item.price) {
+  // Execute Eevee Evolution with Gemstone
+  const handleExecuteEvolution = async () => {
+    if (!confirmingEvolution || !selectedEeveeId) return;
+
+    if (currentCoins < confirmingEvolution.price) {
       sfx.playError();
       showToast(
-        `Not enough coins! Need ${item.price - currentCoins} more.`,
+        `Not enough coins! Need ${(confirmingEvolution.price - currentCoins).toLocaleString()} more.`,
         true
       );
       return;
     }
 
-    setPurchasingId(item.id);
-
+    setIsEvolving(true);
     try {
-      const res = await fetch("/api/shop/items", {
+      const res = await fetch("/api/shop/evolve", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          itemId: item.id,
-          price: item.price,
+          userPokemonId: selectedEeveeId,
+          targetPokemonId: confirmingEvolution.targetPokemon.id,
         }),
       });
 
       const json = await res.json();
       if (!res.ok || !json.success) {
-        throw new Error(json.error?.message || json.error || "Purchase failed");
+        throw new Error(json.error?.message || json.error || "Evolution failed");
       }
 
-      const nextCoins = json.data?.coins ?? (currentCoins - item.price);
+      const nextCoins = json.data?.coins ?? (currentCoins - confirmingEvolution.price);
       setCurrentCoins(nextCoins);
       onCoinsChange?.(nextCoins);
 
-      const nextQty = (ownedItemCounts[item.id] || 0) + 1;
-      setOwnedItemCounts({ ...ownedItemCounts, [item.id]: nextQty });
-
       sfx.playBuySuccess();
-      showToast(`Purchased 1x ${item.name}! (Bag: ${nextQty})`);
+      setEvolutionSuccess(json.data);
 
-      if (item.category === "potion") onPotionBought?.(item);
-      if (item.category.includes("stone")) onGemStoneBought?.(item);
-      loadUserInventorySummary();
+      showToast(
+        `🎉 Congratulations! Your Eevee evolved into ${confirmingEvolution.targetPokemon.name}!`
+      );
+
+      onPokemonEvolved?.(json.data);
+      onPokemonBought?.(json.data);
+
+      await loadUserInventorySummary();
+
+      setTimeout(() => {
+        setConfirmingEvolution(null);
+        setEvolutionSuccess(null);
+      }, 2500);
     } catch (err: any) {
       sfx.playError();
-      showToast(err.message || "Failed to purchase item", true);
+      showToast(err.message || "Failed to evolve Eevee", true);
     } finally {
-      setPurchasingId(null);
+      setIsEvolving(false);
     }
   };
 
@@ -289,6 +311,13 @@ export default function ShopModal({
     sfx.playBack();
     onClose();
   };
+
+  // Selected Eevee details
+  const selectedEevee = useMemo(() => {
+    return userEevees.find((e) => e.id === selectedEeveeId) || userEevees[0] || null;
+  }, [userEevees, selectedEeveeId]);
+
+  const hasEevee = userEevees.length > 0;
 
   // Filtering Pokémon
   const filteredShopPokemon = useMemo(() => {
@@ -312,67 +341,6 @@ export default function ShopModal({
     }
     return groups;
   }, [shopPokemon]);
-
-  // Filtering Items
-  const filteredShopItems = useMemo(() => {
-    if (!shopItems) return [];
-    if (itemCategoryFilter === "all") return shopItems;
-    if (itemCategoryFilter === "healing") {
-      return shopItems.filter((i) =>
-        ["potion", "revive", "ether"].includes(i.category.toLowerCase())
-      );
-    }
-    if (itemCategoryFilter === "evolution") {
-      return shopItems.filter((i) =>
-        ["evolution_stone", "stone"].includes(i.category.toLowerCase())
-      );
-    }
-    if (itemCategoryFilter === "tm") {
-      return shopItems.filter((i) => i.category.toLowerCase() === "tm");
-    }
-    return shopItems;
-  }, [shopItems, itemCategoryFilter]);
-
-  // Grouped Items by Category for Separators
-  const groupedShopItems = useMemo(() => {
-    if (!shopItems) return [];
-    const healing = shopItems.filter((i) =>
-      ["potion", "revive", "ether"].includes(i.category.toLowerCase())
-    );
-    const stones = shopItems.filter((i) =>
-      ["evolution_stone", "stone"].includes(i.category.toLowerCase())
-    );
-    const tms = shopItems.filter((i) => i.category.toLowerCase() === "tm");
-    const other = shopItems.filter(
-      (i) =>
-        !["potion", "revive", "ether", "evolution_stone", "stone", "tm"].includes(
-          i.category.toLowerCase()
-        )
-    );
-
-    const result = [];
-    if (healing.length > 0)
-      result.push({
-        title: "💊 MEDICINE & HEALING POTIONS",
-        items: healing,
-      });
-    if (stones.length > 0)
-      result.push({
-        title: "💎 EVOLUTION STONES & CATALYSTS",
-        items: stones,
-      });
-    if (tms.length > 0)
-      result.push({
-        title: "💿 TECHNICAL MACHINES (TMS)",
-        items: tms,
-      });
-    if (other.length > 0)
-      result.push({
-        title: "🎒 SPECIAL ITEMS",
-        items: other,
-      });
-    return result;
-  }, [shopItems]);
 
   if (!isOpen) return null;
 
@@ -408,14 +376,8 @@ export default function ShopModal({
 
           {/* Subheader info badges */}
           <div className="flex items-center justify-center gap-2 sm:gap-3 mt-1 flex-wrap">
-            <span
-              className={`text-[10px] sm:text-xs font-mono font-bold px-2.5 py-0.5 rounded-full border ${
-                userDeckCount >= 6
-                  ? "bg-[#7f1d1d]/70 text-[#fca5a5] border-[#ef4444]/60"
-                  : "bg-black/40 text-[#fef08a] border-[#eab308]/40"
-              }`}
-            >
-              DECK: {userDeckCount}/6 POKÉMON (3 FOR BATTLE)
+            <span className="text-[10px] sm:text-xs font-mono font-bold px-2.5 py-0.5 rounded-full border bg-black/40 text-[#fef08a] border-[#eab308]/40">
+              COLLECTION: {userDeckCount} POKÉMON (3 FOR BATTLE)
             </span>
             <span className="text-[10px] sm:text-xs font-mono font-bold bg-black/40 text-[#a5f3fc] px-2.5 py-0.5 rounded-full border border-[#0891b2]/40">
               ROTATING CATALOG • LIVE ON DEMAND
@@ -423,7 +385,7 @@ export default function ShopModal({
           </div>
         </div>
 
-        {/* 2 Primary Navigation Buttons On Top (NO Numbers shown on buttons) */}
+        {/* Primary Navigation Buttons On Top */}
         <div className="flex items-center justify-between gap-2 flex-wrap mb-3 border-b-2 border-[#451f0b] pb-3">
           <div className="flex items-center gap-2">
             <button
@@ -440,19 +402,25 @@ export default function ShopModal({
 
             <button
               type="button"
-              onClick={handleSelectItemsTab}
-              className={`cursor-pointer px-5 sm:px-7 py-2 rounded-xl text-xs sm:text-sm font-black tracking-wider transition-all duration-100 uppercase ${
-                activeTab === "items"
+              onClick={handleSelectEvolveTab}
+              className={`cursor-pointer px-5 sm:px-7 py-2 rounded-xl text-xs sm:text-sm font-black tracking-wider transition-all duration-100 uppercase flex items-center gap-1.5 ${
+                activeTab === "evolve"
                   ? "bg-[#ffe272] text-[#381a07] border-2 border-[#d4a82a] shadow-[0_3px_0_#996f08] -translate-y-0.5"
-                  : "bg-[#3e2010] text-[#cbb393] hover:text-[#ffe272] border-2 border-[#261206] shadow-[0_3px_0_#180b03] hover:bg-[#4a2714]"
+                  : hasEevee
+                  ? "bg-[#3e2010] text-[#ffe272] hover:bg-[#4a2714] border-2 border-[#261206] shadow-[0_3px_0_#180b03]"
+                  : "bg-[#281307] text-[#8c7464] hover:text-[#cbb393] border-2 border-[#190a03]"
               }`}
             >
-              ITEMS
+              <span>{hasEevee ? "🧬" : "🔒"}</span>
+              <span>EVOLVE EEVEE</span>
+              {hasEevee && (
+                <span className="h-2 w-2 rounded-full bg-[#22c55e] animate-pulse" />
+              )}
             </button>
           </div>
 
-          {/* Sub-Filters: Rarity Filter for Pokémon OR Category Filter for Items */}
-          {activeTab === "pokemon" ? (
+          {/* Sub-Filters: Rarity Filter for Pokémon tab */}
+          {activeTab === "pokemon" && (
             <div className="flex items-center gap-1 flex-wrap overflow-x-auto py-1">
               <span className="text-[10px] font-mono text-[#cbb393] font-bold mr-1 hidden sm:inline">
                 RARITY:
@@ -485,26 +453,6 @@ export default function ShopModal({
                   </button>
                 );
               })}
-            </div>
-          ) : (
-            <div className="flex items-center gap-1 flex-wrap overflow-x-auto py-1">
-              <span className="text-[10px] font-mono text-[#cbb393] font-bold mr-1 hidden sm:inline">
-                CATEGORY:
-              </span>
-              {ITEM_CATEGORIES.map((c) => (
-                <button
-                  key={c.key}
-                  type="button"
-                  onClick={() => setItemCategoryFilter(c.key)}
-                  className={`cursor-pointer px-2 sm:px-2.5 py-1 rounded-lg text-[9px] sm:text-[10px] font-black uppercase transition-all ${
-                    itemCategoryFilter === c.key
-                      ? "bg-[#ffe272] text-[#381a07] border border-[#d4a82a]"
-                      : "bg-[#2b1407] text-[#cbb393] hover:text-white border border-[#1b0c04]"
-                  }`}
-                >
-                  {c.label}
-                </button>
-              ))}
             </div>
           )}
         </div>
@@ -597,73 +545,155 @@ export default function ShopModal({
             </div>
           )}
 
-          {/* TAB 2: SHOP ITEMS */}
-          {activeTab === "items" && (
+          {/* TAB 2: EEVEE EVOLUTION CHAMBER */}
+          {activeTab === "evolve" && (
             <div>
-              {isItemsLoading ? (
-                <div className="py-20 flex flex-col items-center justify-center gap-3">
-                  <div
-                    className="h-10 w-10 rounded-full border-2 border-[#18242b] animate-bounce shadow-[0_4px_8px_rgba(0,0,0,0.5)]"
-                    style={{
-                      backgroundImage:
-                        "radial-gradient(circle, white 0 18%, #18242b 19% 29%, transparent 30%), linear-gradient(to bottom, #9333ea 0 46%, #18242b 46% 54%, white 54% 100%)",
-                    }}
-                  />
-                  <span className="font-press-start text-xs text-[#ffe272] animate-pulse">
-                    Fetching Item Mart Details...
-                  </span>
-                </div>
-              ) : !shopItems || shopItems.length === 0 ? (
-                <div className="py-16 text-center text-[#cbb393]">
-                  <p className="font-press-start text-xs mb-2">No items found</p>
+              {/* Scenario A: User DOES NOT own an Eevee */}
+              {!hasEevee ? (
+                <div className="py-12 sm:py-16 px-4 flex flex-col items-center justify-center text-center max-w-xl mx-auto bg-[#2b1408]/85 border-2 border-[#54280f] rounded-3xl p-6 sm:p-8 shadow-[inset_0_2px_8px_rgba(0,0,0,0.8)] animate-fade-in my-4">
+                  <div className="relative mb-4">
+                    <div className="h-28 w-28 rounded-full bg-black/50 border-2 border-[#ffe272]/40 flex items-center justify-center mx-auto shadow-[0_0_20px_rgba(255,226,114,0.25)]">
+                      <PokemonSprite
+                        pokemonId={133}
+                        name="Eevee"
+                        size={84}
+                        className="opacity-75 grayscale contrast-125"
+                      />
+                    </div>
+                    <span className="absolute -top-1 -right-1 text-2xl drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]">
+                      🔒
+                    </span>
+                  </div>
+
+                  <h2 className="font-press-start text-sm sm:text-base text-[#ffe272] tracking-wider uppercase mb-2">
+                    EEVEE REQUIRED TO EVOLVE
+                  </h2>
+                  <p className="text-xs sm:text-sm text-[#e8d5b5] leading-relaxed mb-6 font-mono">
+                    Only trainers possessing an{" "}
+                    <span className="text-[#ffe272] font-black">Eevee</span> in
+                    their party can access the Evolution Chamber! Recruit an
+                    Eevee in the Pokémon Market to channel elemental gemstones
+                    and unlock all 8 evolutionary forms.
+                  </p>
+
                   <button
                     type="button"
-                    onClick={loadItemsData}
-                    className="px-4 py-1.5 rounded-lg bg-[#534036] text-[#ffe272] text-xs font-bold"
+                    onClick={handleSelectPokemonTab}
+                    className="cursor-pointer px-6 py-2.5 rounded-xl bg-[#ffe272] hover:bg-[#fff08a] text-[#381a07] font-press-start text-xs uppercase font-black border-2 border-[#d4a82a] shadow-[0_4px_0_#996f08] active:translate-y-0.5 transition-transform"
                   >
-                    Reload
+                    🛒 RECRUIT EEVEE IN MARKET (1,200 🪙)
                   </button>
                 </div>
-              ) : itemCategoryFilter !== "all" ? (
-                /* Filtered Items Grid */
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3.5 sm:gap-4">
-                  {filteredShopItems.map((item) => (
-                    <ShopItemCard
-                      key={item.id}
-                      item={item}
-                      ownedCount={ownedItemCounts[item.id] || 0}
-                      isBuying={purchasingId === item.id}
-                      onBuy={handleBuyItem}
-                    />
-                  ))}
-                </div>
               ) : (
-                /* "ALL" Items Grouped with Category Separators */
-                <div className="space-y-6">
-                  {groupedShopItems.map((group) => (
-                    <div key={group.title} className="space-y-3">
-                      {/* Category Separator Header */}
-                      <div className="flex items-center gap-2 sm:gap-3 bg-[#2a1306] px-3.5 py-1.5 rounded-xl border border-[#451f0b] shadow-[0_2px_4px_rgba(0,0,0,0.5)]">
-                        <span className="text-[11px] sm:text-xs font-press-start text-[#ffe272] tracking-wider uppercase drop-shadow-[1px_1px_0_#2b1203]">
-                          {group.title}
-                        </span>
-                        <div className="flex-1 h-[2px] bg-gradient-to-r from-[#ffe272]/30 to-transparent" />
+                /* Scenario B: User OWNS Eevee */
+                <div className="space-y-4">
+                  {/* Selected Eevee Header & Chamber Status */}
+                  <div className="bg-[#2a1306] border-2 border-[#451f0b] rounded-2xl p-3 sm:p-4 shadow-[0_3px_6px_rgba(0,0,0,0.6)] flex items-center justify-between gap-3 flex-wrap">
+                    <div className="flex items-center gap-3">
+                      <div className="h-16 w-16 rounded-xl bg-black/40 border border-[#522b15] flex items-center justify-center shrink-0">
+                        <PokemonSprite
+                          pokemonId={133}
+                          name="Eevee"
+                          size={54}
+                          className="drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]"
+                        />
                       </div>
-
-                      {/* Items Grid */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3.5 sm:gap-4">
-                        {group.items.map((item) => (
-                          <ShopItemCard
-                            key={item.id}
-                            item={item}
-                            ownedCount={ownedItemCounts[item.id] || 0}
-                            isBuying={purchasingId === item.id}
-                            onBuy={handleBuyItem}
-                          />
-                        ))}
+                      <div className="flex flex-col">
+                        <div className="flex items-center gap-2">
+                          <span className="font-press-start text-xs sm:text-sm text-[#ffe272] font-black uppercase">
+                            {selectedEevee?.nickname || "EEVEE"}
+                          </span>
+                          <span className="text-[10px] font-mono font-bold bg-[#381d0e] text-[#fde047] border border-[#522b15] px-2 py-0.5 rounded-md">
+                            Lv. {selectedEevee?.level || 1}
+                          </span>
+                        </div>
+                        <span className="text-[10px] sm:text-xs font-mono text-[#cbb393] mt-0.5">
+                          HP: {selectedEevee?.current_hp ?? 55} /{" "}
+                          {selectedEevee?.stats?.maxHp ?? 55} • Normal Type
+                        </span>
                       </div>
                     </div>
-                  ))}
+
+                    {/* Multi-Eevee Selector */}
+                    {userEevees.length > 1 && (
+                      <div className="flex items-center gap-1.5 bg-[#1b0c04] px-2.5 py-1.5 rounded-xl border border-[#3b1706]">
+                        <span className="text-[9px] font-mono font-bold text-[#cbb393] uppercase">
+                          Select Eevee:
+                        </span>
+                        <select
+                          value={selectedEeveeId || ""}
+                          onChange={(e) => setSelectedEeveeId(e.target.value)}
+                          className="bg-[#2b1407] text-[#ffe272] text-xs font-press-start rounded-lg px-2 py-1 border border-[#54280f] focus:outline-none"
+                        >
+                          {userEevees.map((e, idx) => (
+                            <option key={e.id} value={e.id}>
+                              #{idx + 1}: {e.nickname || "Eevee"} (Lv. {e.level})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    <div className="flex items-center gap-2">
+                      <span className="text-[9px] sm:text-[10px] font-mono font-bold bg-[#14532d]/60 text-[#86efac] border border-[#22c55e]/40 px-2.5 py-1 rounded-full uppercase">
+                        💎 GEMSTONE CHAMBER ACTIVE
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Section Title */}
+                  <div className="flex items-center gap-2 sm:gap-3 bg-[#241106] px-3.5 py-1.5 rounded-xl border border-[#451f0b]">
+                    <span className="text-[10px] sm:text-xs font-press-start text-[#ffe272] tracking-wider uppercase">
+                      💎 AVAILABLE EVOLUTION FORMS & GEMSTONE CATALYSTS
+                    </span>
+                    <div className="flex-1 h-[2px] bg-gradient-to-r from-[#ffe272]/30 to-transparent" />
+                  </div>
+
+                  {/* Evolutions Grid */}
+                  {isEvolutionsLoading ? (
+                    <div className="py-20 flex flex-col items-center justify-center gap-3">
+                      <div
+                        className="h-10 w-10 rounded-full border-2 border-[#18242b] animate-bounce shadow-[0_4px_8px_rgba(0,0,0,0.5)]"
+                        style={{
+                          backgroundImage:
+                            "radial-gradient(circle, white 0 18%, #18242b 19% 29%, transparent 30%), linear-gradient(to bottom, #a855f7 0 46%, #18242b 46% 54%, white 54% 100%)",
+                        }}
+                      />
+                      <span className="font-press-start text-xs text-[#ffe272] animate-pulse">
+                        Channeling Gemstone Evolutions from DB...
+                      </span>
+                    </div>
+                  ) : !eeveeEvolutions || eeveeEvolutions.length === 0 ? (
+                    <div className="py-16 text-center text-[#cbb393]">
+                      <p className="font-press-start text-xs mb-2">
+                        No evolution routes recorded
+                      </p>
+                      <button
+                        type="button"
+                        onClick={loadEeveeEvolutions}
+                        className="px-4 py-1.5 rounded-lg bg-[#534036] text-[#ffe272] text-xs font-bold"
+                      >
+                        Reload
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4">
+                      {eeveeEvolutions.map((evo) => (
+                        <ShopEeveeEvolutionCard
+                          key={evo.evolutionId}
+                          evolution={evo}
+                          currentCoins={currentCoins}
+                          hasEevee={hasEevee}
+                          selectedEeveeNickname={selectedEevee?.nickname}
+                          isEvolving={
+                            isEvolving &&
+                            confirmingEvolution?.evolutionId === evo.evolutionId
+                          }
+                          onEvolve={(targetEvo) => setConfirmingEvolution(targetEvo)}
+                        />
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -699,6 +729,125 @@ export default function ShopModal({
             POKÉ MARKET
           </div>
         </div>
+
+        {/* In-Market Eevee Evolution Confirmation & Animation Modal */}
+        {confirmingEvolution && (
+          <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fade-in">
+            <div className="relative w-full max-w-md bg-[#2b1407] border-[4px] border-[#ffe272] rounded-3xl p-6 shadow-[0_16px_36px_rgba(0,0,0,0.95)] text-center text-[#fef3c7]">
+              {/* Badge */}
+              <div className="inline-block px-4 py-1 rounded-full bg-[#ffe272] text-[#2b1407] font-press-start text-[10px] uppercase font-black mb-3 shadow-[0_3px_0_#92400e]">
+                {evolutionSuccess
+                  ? "EVOLUTION COMPLETE!"
+                  : "WHAT? EEVEE IS EVOLVING!"}
+              </div>
+
+              <h2 className="font-press-start text-sm sm:text-base text-[#ffe272] uppercase mb-4 tracking-wider">
+                {evolutionSuccess
+                  ? "CONGRATULATIONS!"
+                  : `EVOLVE INTO ${confirmingEvolution.targetPokemon.name}?`}
+              </h2>
+
+              {/* Visual Transformation Stage */}
+              <div className="flex items-center justify-center gap-4 sm:gap-6 my-4 p-4 rounded-2xl bg-black/40 border-2 border-[#542d13]">
+                {/* Eevee */}
+                <div className="flex flex-col items-center">
+                  <div
+                    className={`transition-all duration-700 ${
+                      isEvolving && !evolutionSuccess
+                        ? "animate-pulse scale-90 opacity-60"
+                        : ""
+                    }`}
+                  >
+                    <PokemonSprite
+                      pokemonId={133}
+                      name={selectedEevee?.nickname || "Eevee"}
+                      size={80}
+                    />
+                  </div>
+                  <span className="font-press-start text-[9px] text-[#cbb393] mt-2 block">
+                    {selectedEevee?.nickname || "EEVEE"}
+                  </span>
+                </div>
+
+                {/* Arrow */}
+                <div className="text-[#ffe272] font-black text-xl animate-pulse">
+                  ➔
+                </div>
+
+                {/* Evolved Form */}
+                <div className="flex flex-col items-center">
+                  <div
+                    className={`transition-all duration-700 ${
+                      evolutionSuccess
+                        ? "scale-110 drop-shadow-[0_0_18px_rgba(255,226,114,0.95)]"
+                        : "brightness-75"
+                    }`}
+                  >
+                    <PokemonSprite
+                      pokemonId={confirmingEvolution.targetPokemon.pokedex_id}
+                      name={confirmingEvolution.targetPokemon.name}
+                      size={92}
+                    />
+                  </div>
+                  <span className="font-press-start text-[10px] text-[#ffe272] mt-2 block font-black">
+                    {confirmingEvolution.targetPokemon.name}
+                  </span>
+                </div>
+              </div>
+
+              {/* Catalyst Info */}
+              <div className="bg-[#1f0e05] border border-[#421d0a] rounded-xl p-3 mb-4 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <ItemSprite
+                    itemName={
+                      confirmingEvolution.stone.sprite_url ||
+                      confirmingEvolution.stone.name
+                    }
+                    size={24}
+                  />
+                  <div className="flex flex-col text-left">
+                    <span className="text-[9px] font-mono text-[#a89078] uppercase">
+                      CATALYST
+                    </span>
+                    <span className="text-xs font-bold text-[#fef08a]">
+                      {confirmingEvolution.stone.name}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 bg-[#3a1a08] px-3 py-1 rounded-lg border border-[#54280f]">
+                  <div className="h-3 w-3 rounded-full bg-[#facc15] border border-[#a16207]" />
+                  <span className="font-press-start text-xs text-[#ffe272] font-black">
+                    {confirmingEvolution.price.toLocaleString()} COINS
+                  </span>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              {!evolutionSuccess && (
+                <div className="flex items-center justify-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    disabled={isEvolving || currentCoins < confirmingEvolution.price}
+                    onClick={handleExecuteEvolution}
+                    className="cursor-pointer px-6 py-2.5 rounded-xl bg-[#22c55e] hover:bg-[#16a34a] border-2 border-black text-black font-press-start text-xs uppercase shadow-[0_4px_0_#14532d] active:translate-y-0.5 disabled:opacity-50"
+                  >
+                    {isEvolving ? "EVOLVING..." : "CONFIRM EVOLUTION"}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isEvolving}
+                    onClick={() => setConfirmingEvolution(null)}
+                    className="cursor-pointer px-4 py-2.5 rounded-xl bg-[#4a2714] hover:bg-[#5a311b] border-2 border-black text-[#e8d5b5] font-press-start text-[10px] uppercase shadow-[0_4px_0_#200e03] active:translate-y-0.5 disabled:opacity-50"
+                  >
+                    CANCEL
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
