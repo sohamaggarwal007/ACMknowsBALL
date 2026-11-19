@@ -1,4 +1,5 @@
 import {
+  redis,
   getBattleState,
   saveBattleState,
   clearUserActiveBattle,
@@ -16,7 +17,8 @@ import {
   ANIMATION_BUFFER_MS,
   DISCONNECT_TIMEOUT_MS,
 } from "./constants.js";
-import { settleBattleCoins } from "./db.js";
+import { supabase, settleBattleCoins } from "./db.js";
+import { awardBattleProgression } from "../lib/progression/index.ts";
 import { getDefaultMoveForPlayer, getMatchBet } from "./pokemonHelper.js";
 
 // Concurrency locks per room to prevent race conditions
@@ -126,6 +128,22 @@ export async function executeRoundResolution(io, roomId, battleState) {
       }
     } else {
       console.log(`[Battle Settle] Room ${roomId} concluded in a DRAW. No coin transfers.`);
+    }
+
+    // Settle XP, Level-Up, Unlocked Moves, and Evolution Eligibility
+    try {
+      if (supabase) {
+        const progression = await awardBattleProgression({
+          roomId,
+          battleState: updatedState,
+          supabase,
+          redisClient: redis,
+        });
+        updatedState.progression = progression;
+        io.to(roomId).emit("battle_settlement", progression);
+      }
+    } catch (progErr) {
+      console.error("[Progression Settle Error]:", progErr);
     }
   } else if (updatedState.phase === "FORCED_SWITCH") {
     // Schedule 10-second timer for forced replacement (+ animation buffer)

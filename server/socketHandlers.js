@@ -32,6 +32,8 @@ import {
   scheduleDisconnectTimer,
   executeRoundResolution,
 } from "./battleFlow.js";
+import { initBossSession, processBossAttack } from "../lib/boss/index.js";
+import { supabase } from "./db.js";
 
 export function setupSocket(io) {
   // Track socket metadata for players
@@ -418,6 +420,41 @@ export function setupSocket(io) {
           console.error("[Forfeit Error]:", err);
         }
       });
+    });
+
+    // Boss Battle: Start Raid Session
+    socket.on("start_boss_battle", async (data) => {
+      try {
+        const { userId, gameTag, team } = data || {};
+        if (!userId) {
+          socket.emit("boss_battle_error", { message: "User ID required" });
+          return;
+        }
+        const res = await initBossSession({ userId, gameTag, team });
+        socket.emit("boss_battle_init", res);
+      } catch (err) {
+        console.error("[Boss Start Error]:", err);
+        socket.emit("boss_battle_error", { message: "Could not initialize boss battle" });
+      }
+    });
+
+    // Boss Battle: Attack Mewtwo
+    socket.on("boss_attack", async (data) => {
+      try {
+        const { userId, moveIndex } = data || {};
+        if (!userId) return;
+
+        const result = await processBossAttack({
+          userId,
+          moveIndex: Number(moveIndex || 0),
+          supabase,
+        });
+
+        socket.emit("boss_turn_resolved", result);
+      } catch (err) {
+        console.error("[Boss Attack Error]:", err);
+        socket.emit("boss_battle_error", { message: "Boss turn calculation failed" });
+      }
     });
 
     // Handle Disconnect (Chess.com style reconnect grace period)

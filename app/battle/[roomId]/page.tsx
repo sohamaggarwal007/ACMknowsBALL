@@ -1,82 +1,6 @@
 "use client";
 
 import React, { useEffect, useState, useRef } from "react";
-<<<<<<< Updated upstream
-import { useParams, useRouter } from "next/navigation";
-import Link from "next/link";
-import PokemonSprite from "@/components/ui/pokemon-sprite";
-import { getSocket, connectSocket, disconnectSocket } from "@/lib/socket";
-import { calculateDamage } from "@/lib/battle";
-import EvolutionModal from "@/components/dashboard/evolution-modal";
-import MoveLearnModal from "@/components/dashboard/move-learn-modal";
-
-interface BattleMove {
-  attack_id?: string;
-  name: string;
-  damage: number;
-  accuracy: number;
-  priority?: number;
-  current_pp?: number;
-  pp?: number;
-  category?: string;
-  type?: string;
-}
-
-interface PokeStats {
-  id?: string | number;
-  pokemon_id?: string | number;
-  name: string;
-  rem_hel?: number;
-  hp?: number;
-  max_hp?: number;
-  level?: number;
-  attack?: number;
-  defense?: number;
-  special_attack?: number;
-  special_defense?: number;
-  speed?: number;
-  type1?: string;
-  type2?: string;
-  nickname?: string | null;
-  sprite_url?: string | number;
-  pokedex_id?: string | number;
-  moves?: BattleMove[];
-  pokemon?: any;
-}
-
-interface BattlePlayerState {
-  id?: string;
-  userId: string;
-  gameTag: string;
-  socketId: string;
-  hp: number;
-  maxHp: number;
-  ready?: boolean;
-  selectedMove?: BattleMove | null;
-  poke: PokeStats;
-  pokemon?: any;
-}
-
-interface BattleState {
-  roomId: string;
-  coin_bet?: number;
-  betAmount?: number;
-  pot: number;
-  status: "ACTIVE" | "FINISHED";
-  phase?: "SELECTION" | "RESOLVING" | "FINISHED";
-  round?: number;
-  turnDeadline?: number | null;
-  winner?: string;
-  loser?: string;
-  user1: BattlePlayerState;
-  user2: BattlePlayerState;
-  player1?: BattlePlayerState;
-  player2?: BattlePlayerState;
-  logs: string[];
-  lastRoundEvents?: any;
-  progression?: any;
-}
-=======
 import { useParams } from "next/navigation";
 import {
   BattleHeader,
@@ -94,7 +18,8 @@ import {
   PokeStats,
 } from "@/components/battle";
 import { connectSocket, getSocket, disconnectSocket } from "@/lib/socket";
->>>>>>> Stashed changes
+import EvolutionModal from "@/components/dashboard/evolution-modal";
+import MoveLearnModal from "@/components/dashboard/move-learn-modal";
 
 export default function BattleArenaPage() {
   const params = useParams();
@@ -107,21 +32,17 @@ export default function BattleArenaPage() {
   const [selectedMoveName, setSelectedMoveName] = useState<string | null>(null);
   const [selectedActionType, setSelectedActionType] = useState<"ATTACK" | "SWITCH" | "FORCED_SWITCH" | null>(null);
 
-<<<<<<< Updated upstream
-  // Progression & Evolution Modals
-  const [settlementData, setSettlementData] = useState<any>(null);
-  const [showEvolutionModal, setShowEvolutionModal] = useState<boolean>(false);
-  const [showMoveLearnModal, setShowMoveLearnModal] = useState<boolean>(false);
-
-  // 20s Attack Timer
-=======
   // Bench Drawer state for switching
   const [isSwitchDrawerOpen, setIsSwitchDrawerOpen] = useState<boolean>(false);
   // Forfeit confirmation modal
   const [isForfeitModalOpen, setIsForfeitModalOpen] = useState<boolean>(false);
 
+  // Progression & Evolution Modals
+  const [settlementData, setSettlementData] = useState<any>(null);
+  const [showEvolutionModal, setShowEvolutionModal] = useState<boolean>(false);
+  const [showMoveLearnModal, setShowMoveLearnModal] = useState<boolean>(false);
+
   // 20s Attack / 10s Forced Switch Timer
->>>>>>> Stashed changes
   const [timeLeft, setTimeLeft] = useState<number>(20);
   // Chess.com style disconnect grace countdown
   const [disconnectTimeLeft, setDisconnectTimeLeft] = useState<number>(60);
@@ -246,11 +167,7 @@ export default function BattleArenaPage() {
   const showFinishedBanner = isFinished && !isResolvingTurn;
 
   useEffect(() => {
-<<<<<<< Updated upstream
     if (!isFinished || showEvolutionModal || showMoveLearnModal) return;
-=======
-    if (!showFinishedBanner) return;
->>>>>>> Stashed changes
 
     const timer = setInterval(() => {
       setReturnCountdown((prev) => {
@@ -264,11 +181,20 @@ export default function BattleArenaPage() {
     }, 1000);
 
     return () => clearInterval(timer);
-<<<<<<< Updated upstream
   }, [isFinished, showEvolutionModal, showMoveLearnModal]);
-=======
-  }, [showFinishedBanner]);
->>>>>>> Stashed changes
+
+  // Evolution & Move Learn progression popup triggers
+  const myProgression = settlementData?.userProgression?.[currentUserId] || battleState?.progression?.[currentUserId];
+
+  useEffect(() => {
+    if (myProgression) {
+      if (myProgression.evolution?.candidates?.length > 0) {
+        setShowEvolutionModal(true);
+      } else if (myProgression.pendingMoveReplacements?.length > 0) {
+        setShowMoveLearnModal(true);
+      }
+    }
+  }, [myProgression]);
 
   // 3. Real-time Countdown Timer Synchronizer
   useEffect(() => {
@@ -534,19 +460,7 @@ export default function BattleArenaPage() {
         if (!myUser?.ready || state.status === "FINISHED") {
           setIsLockedIn(false);
           setSelectedMoveName(null);
-          setSelectedActionType(null);
         }
-      }
-
-<<<<<<< Updated upstream
-      if (state.progression) {
-        setSettlementData(state.progression);
-=======
-      if (!isResolvingTurn && state.phase === "SELECTION" && !myUser?.ready) {
-        setIsLockedIn(false);
-        setSelectedMoveName(null);
-        setSelectedActionType(null);
->>>>>>> Stashed changes
       }
 
       setBattleState(state);
@@ -817,44 +731,6 @@ export default function BattleArenaPage() {
   const coinBet = Number(battleState.coin_bet ?? battleState.betAmount ?? roomBet ?? 10);
   const roundNum = battleState.round || 1;
 
-<<<<<<< Updated upstream
-  const myProgression = settlementData?.players?.[currentUserId] || battleState?.progression?.players?.[currentUserId];
-  const effectiveOppLevel = Number(oppUser?.poke?.level || oppLevel || 1);
-  const fallbackXP = isWinner ? effectiveOppLevel * 20 : effectiveOppLevel * 10;
-  const displayXP = myProgression?.earnedXP ?? fallbackXP;
-
-  const getHpBarColor = (pct: number) => {
-    if (pct > 50) return "bg-[#22c55e]";
-    if (pct > 20) return "bg-[#eab308]";
-    return "bg-[#ef4444]";
-  };
-
-  const getTypeBadgeStyle = (type?: string) => {
-    const t = (type || "normal").toLowerCase();
-    switch (t) {
-      case "fire": return "bg-[#ef4444] text-white";
-      case "water": return "bg-[#3b82f6] text-white";
-      case "grass": return "bg-[#22c55e] text-white";
-      case "electric": return "bg-[#eab308] text-black";
-      case "ice": return "bg-[#06b6d4] text-white";
-      case "fighting": return "bg-[#b91c1c] text-white";
-      case "poison": return "bg-[#a855f7] text-white";
-      case "ground": return "bg-[#d97706] text-white";
-      case "flying": return "bg-[#0284c7] text-white";
-      case "psychic": return "bg-[#ec4899] text-white";
-      case "bug": return "bg-[#84cc16] text-white";
-      case "rock": return "bg-[#78716c] text-white";
-      case "ghost": return "bg-[#6366f1] text-white";
-      case "dragon": return "bg-[#7c3aed] text-white";
-      case "dark": return "bg-[#334155] text-white";
-      case "steel": return "bg-[#64748b] text-white";
-      case "fairy": return "bg-[#f472b6] text-white";
-      default: return "bg-[#6b7280] text-white";
-    }
-  };
-
-=======
->>>>>>> Stashed changes
   const myReady = Boolean(myUser?.ready || isLockedIn);
   const oppReady = Boolean(oppUser?.ready);
 
@@ -977,165 +853,6 @@ export default function BattleArenaPage() {
             />
           </div>
 
-<<<<<<< Updated upstream
-          {/* ----------------- 4 RETRO PIXEL ATTACK BUTTONS (Beside Player) ----------------- */}
-          <div className="w-full sm:w-[420px] max-w-full">
-            {isFinished ? (
-              /* Victory / Defeat Pixel Banner with XP & Level Progression */
-              <div className="bg-[#1e293b] border-[4px] border-black p-4 sm:p-5 shadow-[6px_6px_0_#000] text-center space-y-2.5">
-                <div className={`text-base sm:text-lg font-black uppercase tracking-wider ${isWinner ? "text-[#4ade80]" : "text-[#f87171]"}`}>
-                  {isWinner ? "VICTORY! ENEMY FAINTED" : "DEFEAT! YOUR POKÉMON FAINTED"}
-                </div>
-
-                {/* Coins & XP Row */}
-                <div className="flex items-center justify-center gap-3 text-xs font-bold text-[#fef3c7]">
-                  <span className="text-[#ffe272]">
-                    {isWinner ? `+${coinBet} Coins` : `-${coinBet} Coins`}
-                  </span>
-                  <span className="text-gray-500">•</span>
-                  <span className="text-[#38bdf8] font-mono">
-                    +{displayXP} XP
-                  </span>
-                </div>
-
-                {/* Level Up Banner */}
-                {myProgression?.levelUp?.leveledUp && (
-                  <div className="py-1 px-2.5 rounded-lg bg-[#eab308]/20 border border-[#eab308] text-[#ffe272] text-[11px] font-black animate-pulse">
-                    ⭐ LEVEL UP! Lv. {myProgression.levelUp.previousLevel} ➔ Lv. {myProgression.levelUp.newLevel}!
-                  </div>
-                )}
-
-                {/* Evolution Ready Button */}
-                {myProgression?.evolution?.isEligible && (
-                  <div className="pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setShowEvolutionModal(true)}
-                      className="cursor-pointer px-4 py-2 rounded-xl bg-linear-to-r from-[#ffe272] to-[#f59e0b] border-2 border-black text-black font-press-start text-[10px] uppercase shadow-[0_4px_0_#92400e] animate-bounce"
-                    >
-                      ✨ EVOLUTION READY! ✨
-                    </button>
-                  </div>
-                )}
-
-                {/* Move Learning Button */}
-                {myProgression?.pendingMoveReplacements && myProgression.pendingMoveReplacements.length > 0 && (
-                  <div className="pt-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setShowMoveLearnModal(true)}
-                      className="cursor-pointer px-3.5 py-1.5 rounded-xl bg-[#38bdf8] hover:bg-[#0284c7] border-2 border-black text-black font-press-start text-[9px] uppercase shadow-[0_3px_0_#0284c7]"
-                    >
-                      NEW MOVE DISCOVERED!
-                    </button>
-                  </div>
-                )}
-
-                <div className="pt-1">
-                  <button
-                    type="button"
-                    onClick={handleReturnToDashboard}
-                    className="cursor-pointer px-6 py-2.5 bg-[#ffe272] hover:bg-[#facc15] text-black font-black text-xs uppercase border-[3px] border-black shadow-[3px_3px_0_#000] active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_#000]"
-                  >
-                    Return to Dashboard ({returnCountdown}s)
-                  </button>
-                </div>
-              </div>
-            ) : (
-              /* 2x2 Pixel Attack Move Buttons */
-              <div className="bg-black/60 p-2 border-[3px] border-black shadow-[4px_4px_0_#000]">
-                <div className="grid grid-cols-2 gap-2">
-                  {myMoves.map((m, idx) => {
-                    const maxPp = Number(m.pp || 30);
-                    const curPp = m.current_pp != null ? Number(m.current_pp) : maxPp;
-                    const noPP = curPp <= 0;
-                    const isSelected = selectedMoveName === m.name || myUser?.selectedMove?.name === m.name;
-
-                    // Calculate real-time estimated inflicted damage against opponent
-                    const estDamage = calculateDamage({
-                      level: Number(myLevel || 5),
-                      power: Number(m.damage || 40),
-                      category: m.category || "physical",
-                      attackStat: (m.category === "special" ? myPoke.special_attack : myPoke.attack) || myPoke.attack || 50,
-                      defenseStat: (m.category === "special" ? oppPoke.special_defense : oppPoke.defense) || oppPoke.defense || 50,
-                      moveType: m.type || "normal",
-                      attackerType1: myPoke.type1,
-                      attackerType2: myPoke.type2,
-                      defenderType1: oppPoke.type1,
-                      defenderType2: oppPoke.type2,
-                    });
-
-                    return (
-                      <button
-                        key={m.name + idx}
-                        type="button"
-                        disabled={isLockedIn || myReady || noPP || isResolvingTurn}
-                        onClick={() => handleSelectMove(m)}
-                        className={`
-                          cursor-pointer p-2.5 border-[3px] text-left flex flex-col justify-between transition-all select-none
-                          ${noPP
-                            ? "bg-[#64748b] border-black text-gray-400 opacity-60 cursor-not-allowed shadow-none"
-                            : isSelected
-                              ? "bg-[#fde047] border-black text-black shadow-[1px_1px_0_#000] translate-x-0.5 translate-y-0.5"
-                              : myReady || isResolvingTurn
-                                ? "bg-gray-200 border-gray-400 text-gray-500 opacity-60 cursor-not-allowed shadow-none"
-                                : "bg-[#f8fafc] hover:bg-[#fef08a] border-black text-black shadow-[3px_3px_0_#000] active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_#000]"
-                          }
-                        `}
-                      >
-                        <div className="flex items-center justify-between w-full">
-                          <span className="text-xs font-black uppercase truncate">
-                            {m.name}
-                          </span>
-                          {m.priority && m.priority > 0 ? (
-                            <span className="px-1 py-0.2 bg-amber-400 text-black text-[8px] font-black border border-black">
-                              +{m.priority} PRIORITY
-                            </span>
-                          ) : null}
-                        </div>
-
-                        <div className="flex items-center justify-between text-[9px] font-bold mt-1.5 w-full">
-                          <span className={`px-1 py-0.2 uppercase text-[8px] font-black border border-black ${getTypeBadgeStyle(m.type)}`}>
-                            {m.type || "NORMAL"}
-                          </span>
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-gray-500 font-bold text-[8px]">
-                              PWR {m.damage || 40}
-                            </span>
-                            {estDamage.effectiveness === 0 ? (
-                              <span className="font-mono text-red-600 font-black text-[9px] bg-red-100 px-1 py-0.2 rounded border border-red-300">
-                                0 DMG (IMMUNE)
-                              </span>
-                            ) : estDamage.effectiveness >= 2 ? (
-                              <span className="font-mono text-emerald-800 font-black text-[9px] bg-emerald-100 px-1 py-0.2 rounded border border-emerald-400">
-                                ~{estDamage.finalDamage} DMG ({estDamage.effectiveness}x)
-                              </span>
-                            ) : estDamage.effectiveness < 1 ? (
-                              <span className="font-mono text-amber-800 font-black text-[9px] bg-amber-100 px-1 py-0.2 rounded border border-amber-400">
-                                ~{estDamage.finalDamage} DMG ({estDamage.effectiveness}x)
-                              </span>
-                            ) : (
-                              <span className="font-mono text-gray-900 font-black text-[9px] bg-gray-100 px-1 py-0.2 rounded border border-gray-300">
-                                ~{estDamage.finalDamage} DMG
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="flex justify-between items-center text-[8px] font-bold text-gray-700 mt-1">
-                          <span>ACC {m.accuracy}%</span>
-                          <span className={noPP ? "text-red-600 font-black bg-red-50 px-1 rounded border border-red-300" : "font-mono font-bold"}>
-                            {noPP ? "0 PP (EMPTY)" : `PP ${curPp}/${maxPp}`}
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-=======
           {/* Action Buttons & Victory/Defeat Banner */}
           <BattleActions
             showFinishedBanner={showFinishedBanner}
@@ -1160,11 +877,28 @@ export default function BattleArenaPage() {
             onOpenSwitchDrawer={() => setIsSwitchDrawerOpen(true)}
             onSelectMove={handleSelectMove}
           />
->>>>>>> Stashed changes
         </div>
       </div>
 
-<<<<<<< Updated upstream
+      {/* Bench Pokemon Selection Drawer (Manual Switch & Forced Faint Replacement) */}
+      <BattleBenchDrawer
+        isOpen={isSwitchDrawerOpen}
+        onClose={() => setIsSwitchDrawerOpen(false)}
+        team={myTeam}
+        activePokemonIndex={myActiveIndex}
+        isForcedSwitch={iNeedForcedSwitch}
+        timeLeft={timeLeft}
+        onSelectSwitch={handleSelectSwitch}
+      />
+
+      {/* Forfeit Confirmation Modal */}
+      <BattleForfeitModal
+        isOpen={isForfeitModalOpen}
+        coinBet={coinBet}
+        onConfirm={handleConfirmForfeit}
+        onCancel={() => setIsForfeitModalOpen(false)}
+      />
+
       {/* Evolution Confirmation Modal */}
       {showEvolutionModal && myProgression?.evolution?.candidates?.[0] && (
         <EvolutionModal
@@ -1205,26 +939,6 @@ export default function BattleArenaPage() {
           onComplete={() => setShowMoveLearnModal(false)}
         />
       )}
-=======
-      {/* Bench Pokemon Selection Drawer (Manual Switch & Forced Faint Replacement) */}
-      <BattleBenchDrawer
-        isOpen={isSwitchDrawerOpen}
-        onClose={() => setIsSwitchDrawerOpen(false)}
-        team={myTeam}
-        activePokemonIndex={myActiveIndex}
-        isForcedSwitch={iNeedForcedSwitch}
-        timeLeft={timeLeft}
-        onSelectSwitch={handleSelectSwitch}
-      />
-
-      {/* Forfeit Confirmation Modal */}
-      <BattleForfeitModal
-        isOpen={isForfeitModalOpen}
-        coinBet={coinBet}
-        onConfirm={handleConfirmForfeit}
-        onCancel={() => setIsForfeitModalOpen(false)}
-      />
->>>>>>> Stashed changes
     </main>
   );
 }

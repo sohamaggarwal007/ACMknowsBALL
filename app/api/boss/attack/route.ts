@@ -2,7 +2,7 @@ import { apiHandler, requireAuth, BadRequestError } from "@/lib/api";
 import { processBossAttack } from "@/lib/boss";
 
 export const POST = apiHandler(async (request: Request) => {
-  const { user } = await requireAuth();
+  const { user, adminSupabase } = await requireAuth();
   const body = await request.json().catch(() => ({}));
   const { moveIndex } = body;
 
@@ -13,6 +13,7 @@ export const POST = apiHandler(async (request: Request) => {
   const result = await processBossAttack({
     userId: user.id,
     moveIndex: Number(moveIndex),
+    supabase: adminSupabase,
   });
 
   return result;

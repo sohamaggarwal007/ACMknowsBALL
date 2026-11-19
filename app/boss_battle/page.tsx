@@ -59,31 +59,16 @@ export default function BossBattlePage() {
 
   // Modals
   const [gameOver, setGameOver] = useState<"VICTORY" | "DEFEAT" | null>(null);
-  const [isFirstWinner, setIsFirstWinner] = useState(false);
-  const [tournamentWinner, setTournamentWinner] = useState<{ gameTag: string; userId: string } | null>(null);
 
   // Initialize Socket.io and Load Server-Authoritative Boss State
   useEffect(() => {
     const socket = io({ path: "/socket.io" });
     socketRef.current = socket;
 
-    socket.on("tournament_ended", (data: any) => {
-      setTournamentWinner({
-        gameTag: data.winnerTag || data.gameTag || "A CHAMPION",
-        userId: data.winnerId || data.userId || "",
-      });
-    });
-
     async function initBattle() {
       try {
         const res = await fetch("/api/boss/start", { method: "POST" });
         const json = await res.json();
-
-        if (json.tournamentOver && json.winner) {
-          setTournamentWinner(json.winner);
-          setLoading(false);
-          return;
-        }
 
         if (!res.ok || !json.data?.success) {
           router.push("/dashboard");
@@ -149,12 +134,6 @@ export default function BossBattlePage() {
         return;
       }
 
-      // If someone else already won the global tournament
-      if (data.tournamentOver && data.winner && !data.isFirstWinner) {
-        setTournamentWinner(data.winner);
-        return;
-      }
-
       // Animate hit on Mewtwo
       setTimeout(() => {
         setAnimState("boss-hit");
@@ -169,7 +148,6 @@ export default function BossBattlePage() {
         // Check Victory
         if (data.outcome === "VICTORY") {
           setTimeout(() => {
-            setIsFirstWinner(Boolean(data.isFirstWinner));
             setGameOver("VICTORY");
             setBattleMessage(data.message || "MEWTWO WAS DEFEATED!");
           }, 800);
@@ -462,32 +440,8 @@ export default function BossBattlePage() {
         </div>
       </footer>
 
-      {/* GLOBAL TOURNAMENT ENDED OVERLAY (When another trainer wins first) */}
-      {tournamentWinner && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4">
-          <div className="border-4 border-[#eab308] bg-[#422006] rounded-2xl p-6 text-center max-w-md w-full shadow-2xl animate-bounce">
-            <h2 className="text-2xl sm:text-3xl font-black text-[#fef08a] uppercase tracking-wider mb-2">
-              🏆 TOURNAMENT CONCLUDED! 🏆
-            </h2>
-            <p className="text-sm font-bold text-white mb-2">
-              Trainer <span className="text-[#facc15] font-black underline">{tournamentWinner.gameTag}</span> has defeated Mewtwo!
-            </p>
-            <p className="text-xs text-[#fef3c7] mb-6">
-              The championship has been claimed and the tournament has officially concluded for all players.
-            </p>
-            <PixelButton
-              variant="magenta"
-              size="md"
-              onClick={() => router.push("/dashboard")}
-            >
-              RETURN TO DASHBOARD
-            </PixelButton>
-          </div>
-        </div>
-      )}
-
       {/* MODAL: VICTORY OR DEFEAT */}
-      {!tournamentWinner && gameOver && (
+      {gameOver && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
           <div
             className={`border-4 rounded-2xl p-6 text-center max-w-md w-full shadow-2xl ${
@@ -496,17 +450,13 @@ export default function BossBattlePage() {
           >
             <h2 className="text-2xl sm:text-3xl font-black text-white uppercase tracking-wider mb-2">
               {gameOver === "VICTORY"
-                ? isFirstWinner
-                  ? "👑 GRAND CHAMPION! 👑"
-                  : "🏆 RAID CONQUERED! 🏆"
+                ? "🏆 RAID CONQUERED! 🏆"
                 : "💀 YOUR TEAM FAINTED 💀"}
             </h2>
 
             <p className="text-xs sm:text-sm font-bold text-[#fef3c7] mb-6">
               {gameOver === "VICTORY"
-                ? isFirstWinner
-                  ? "You were the FIRST trainer to defeat Mewtwo! You have won the entire tournament!"
-                  : "You conquered Mewtwo! Excellent battle, trainer!"
+                ? "You conquered Mewtwo! Earned 100 Coins, 150 Score & 500 XP!"
                 : "Mewtwo's psychic power overwhelmed your Pokémon. Level up your team in PvP battles and try again!"}
             </p>
 

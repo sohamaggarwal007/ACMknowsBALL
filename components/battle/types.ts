@@ -95,6 +95,7 @@ export interface BattleState {
   player2?: BattlePlayerState;
   logs: string[];
   lastRoundEvents?: BattleRoundEvents | null;
+  progression?: any;
 }
 
 export interface DamageIndicator {

@@ -1,19 +1,9 @@
 import { apiHandler, requireAuth, BadRequestError } from "@/lib/api";
-import { initBossSession, getTournamentWinner } from "@/lib/boss";
+import { initBossSession } from "@/lib/boss";
 import { getUserTeam, getUserProfile } from "@/lib/services";
 
 export const POST = apiHandler(async () => {
   const { user, adminSupabase } = await requireAuth();
-
-  const winner = await getTournamentWinner();
-  if (winner) {
-    return {
-      success: false,
-      tournamentOver: true,
-      winner,
-      message: `Tournament has already ended! Winner: ${winner.gameTag}`,
-    };
-  }
 
   // Load player profile and active team (including evolutions and levels)
   const profile = await getUserProfile(adminSupabase, user.id);
