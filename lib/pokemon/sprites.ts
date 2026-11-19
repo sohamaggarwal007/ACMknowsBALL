@@ -25,8 +25,8 @@ export function formatAssetSlug(name: string): string {
 }
 
 /**
- * Returns the Sword & Shield Generation VIII WebP sprite for a given Pokemon ID.
- * Example: getPokemonSpriteUrl(1) -> ".../sword-shield/1.webp"
+ * Returns the Scarlet & Violet Generation IX WebP sprite for a given Pokemon ID.
+ * Example: getPokemonSpriteUrl(1) -> ".../scarlet-violet/1.webp"
  */
 export function getPokemonSpriteUrl(id: number | string): string {
   if (typeof id === "string" && (id.startsWith("http://") || id.startsWith("https://") || id.startsWith("/"))) {
@@ -37,8 +37,8 @@ export function getPokemonSpriteUrl(id: number | string): string {
 }
 
 /**
- * Returns the Sword & Shield Generation VIII WebP back sprite for battle screens.
- * Example: getPokemonBackSpriteUrl(208) -> ".../sword-shield/back/208.webp"
+ * Returns the Scarlet & Violet Generation IX WebP back sprite for battle screens.
+ * Example: getPokemonBackSpriteUrl(208) -> ".../scarlet-violet/back/208.webp"
  */
 export function getPokemonBackSpriteUrl(id: number | string): string {
   const numericId = typeof id === "string" ? id.trim() : id;
