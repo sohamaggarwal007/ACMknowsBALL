@@ -21,9 +21,7 @@ export default function GoogleLogin({
       setErrorMsg(null);
       const supabase = createClient();
 
-      const rawOrigin = typeof window !== "undefined" ? window.location.origin : "";
-      const safeOrigin = rawOrigin.replace("0.0.0.0", "localhost");
-      const callbackUrl = `${safeOrigin}/api/auth/callback?next=${encodeURIComponent(
+      const callbackUrl = `${window.location.origin}/api/auth/callback?next=${encodeURIComponent(
         redirectTo
       )}`;
 

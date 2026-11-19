@@ -54,9 +54,7 @@ export default function AuthScreen() {
     try {
       setOauthLoading(true);
       setCustomError(null);
-      const rawOrigin = typeof window !== "undefined" ? window.location.origin : "";
-      const safeOrigin = rawOrigin.replace("0.0.0.0", "localhost");
-      const callbackUrl = `${safeOrigin}/api/auth/callback?next=/dashboard`;
+      const callbackUrl = `${window.location.origin}/api/auth/callback?next=/dashboard`;
 
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
