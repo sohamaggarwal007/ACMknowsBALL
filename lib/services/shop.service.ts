@@ -308,7 +308,7 @@ export async function buyShopPokemon(
   // 4. Fetch species details from pokemon table
   const { data: pokeBase, error: pokeBaseErr } = await supabase
     .from("pokemon")
-    .select("id, name, hp, attack, defense, speed")
+    .select("id, name, hp, attack, defense, special_attack, special_defense, speed")
     .eq("id", pokemonId)
     .maybeSingle();
 
@@ -903,7 +903,8 @@ export async function getUserInventory(supabase: SupabaseClient, userId: string)
           pp,
           category,
           type_id,
-          priority
+          priority,
+          effect
         )
       `)
       .in("user_pokemon_id", upIds)
@@ -1016,29 +1017,30 @@ export async function getUserInventory(supabase: SupabaseClient, userId: string)
     };
   });
 
-  // 2. User Items
+  // 2. User Items (robust manual join to avoid PGRST200 if FK constraint is missing)
   const { data: userItems } = await supabase
     .from("user_items")
-    .select(`
-      id,
-      user_id,
-      item_id,
-      quantity,
-      acquired_at,
-      item:items (
-        id,
-        name,
-        description,
-        category,
-        effect,
-        sprite_url
-      )
-    `)
+    .select("id, user_id, item_id, quantity, acquired_at")
     .eq("user_id", userId);
+
+  let formattedItems: any[] = [];
+  if (userItems && userItems.length > 0) {
+    const itemIds = [...new Set(userItems.map((ui: any) => ui.item_id).filter(Boolean))];
+    const { data: itemsMeta } = await supabase
+      .from("items")
+      .select("id, name, description, category, effect, sprite_url")
+      .in("id", itemIds);
+
+    const itemMap = new Map((itemsMeta || []).map((im: any) => [im.id, im]));
+    formattedItems = userItems.map((ui: any) => ({
+      ...ui,
+      item: itemMap.get(ui.item_id) || null,
+    }));
+  }
 
   return {
     pokemon: formattedPokemon,
-    items: userItems || [],
+    items: formattedItems,
   };
 }
 

@@ -23,6 +23,7 @@ export interface UserPokemonMove {
 	category?: string;
 	type?: string;
 	priority?: number;
+	effect?: string | null;
 }
 
 export interface UserPokemonRecord {
@@ -30,6 +31,7 @@ export interface UserPokemonRecord {
 	user_id: string;
 	pokemon_id: string;
 	nickname: string | null;
+	name?: string;
 	level: number;
 	xp: number;
 	current_hp: number;
@@ -411,7 +413,8 @@ export async function getUserTeam(
 				pp,
 				category,
 				type_id,
-				priority
+				priority,
+				effect
 			)
 		`)
 		.in("user_pokemon_id", upIds)
@@ -456,7 +459,7 @@ export async function getUserTeam(
 		// Ensure minimum level is 1 and capped at 100
 		let safeLvl = Math.min(100, Math.max(1, Number(row.level != null ? row.level : 1)));
 		if (row.level !== safeLvl) {
-			supabase.from("user_pokemon").update({ level: safeLvl }).eq("id", row.id).then(() => {}).catch(() => {});
+			Promise.resolve(supabase.from("user_pokemon").update({ level: safeLvl }).eq("id", row.id)).catch(() => {});
 			row.level = safeLvl;
 		}
 
@@ -505,15 +508,20 @@ export async function getUserTeam(
 					availableNatural.sort((a: any, b: any) => (a.unlock_level || 0) - (b.unlock_level || 0));
 
 					// Re-assign in DB
-					supabase.from("user_pokemon_moves").delete().eq("user_pokemon_id", row.id).then(async () => {
-						const toInsert = availableNatural.map((sn: any, idx: number) => ({
-							user_pokemon_id: row.id,
-							attack_id: sn.attack_id,
-							slot: idx + 1,
-							current_pp: sn.attacks?.pp ?? 20,
-						}));
-						await supabase.from("user_pokemon_moves").insert(toInsert);
-					}).catch(() => {});
+					void (async () => {
+						try {
+							await supabase.from("user_pokemon_moves").delete().eq("user_pokemon_id", row.id);
+							const toInsert = availableNatural.map((sn: any, idx: number) => ({
+								user_pokemon_id: row.id,
+								attack_id: sn.attack_id,
+								slot: idx + 1,
+								current_pp: sn.attacks?.pp ?? 20,
+							}));
+							await supabase.from("user_pokemon_moves").insert(toInsert);
+						} catch {
+							// ignore background update error
+						}
+					})();
 
 					// Update in-memory
 					movesByUpId[row.id] = availableNatural.map((sn: any, idx: number) => ({
@@ -545,6 +553,7 @@ export async function getUserTeam(
 				category: m.attacks?.category ?? "physical",
 				type: m.attacks?.type_id ? typeMap.get(Number(m.attacks.type_id)) || "normal" : "normal",
 				priority: Number(m.attacks?.priority ?? 0),
+				effect: m.attacks?.effect ?? null,
 			};
 		});
 
@@ -653,7 +662,8 @@ export async function getUserDeck(
 				pp,
 				category,
 				type_id,
-				priority
+				priority,
+				effect
 			)
 		`)
 		.in("user_pokemon_id", upIds)
@@ -720,6 +730,7 @@ export async function getUserDeck(
 				category: m.attacks?.category ?? "physical",
 				type: m.attacks?.type_id ? typeMap.get(Number(m.attacks.type_id)) || "normal" : "normal",
 				priority: Number(m.attacks?.priority ?? 0),
+				effect: m.attacks?.effect ?? null,
 			};
 		});
 

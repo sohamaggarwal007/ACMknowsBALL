@@ -11,6 +11,13 @@ export interface UserOwnedPokemonMove {
   category: string;
   type: string;
   priority?: number;
+  attacks?: {
+    id?: string;
+    name: string;
+    pp: number;
+    damage?: number;
+    category?: string;
+  };
 }
 
 export interface UserOwnedPokemonStats {

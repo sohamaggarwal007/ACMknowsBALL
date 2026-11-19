@@ -43,7 +43,7 @@ function getMemberDisplayName(member?: UserPokemonRecord): string {
   if (nick && nick !== "null" && nick !== "undefined") {
     return nick;
   }
-  return member.pokemon?.name || member.name || "POKÉMON";
+  return member.pokemon?.name || (member as any).name || "POKÉMON";
 }
 
 function getMemberSpriteId(member?: UserPokemonRecord): string | number {

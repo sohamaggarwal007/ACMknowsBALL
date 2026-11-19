@@ -825,6 +825,7 @@ export default function BattleArenaPage() {
             gameTag={oppUser?.gameTag || "OPPONENT"}
             team={oppTeam}
             activePokemonIndex={oppActiveIndex}
+            statusCondition={oppPoke?.statusCondition}
             isReady={oppReady}
             readyLabel="OPPONENT READY"
             isFainted={isOppFainted || oppHp <= 0}
@@ -858,6 +859,7 @@ export default function BattleArenaPage() {
               xpToNextLevel={getRequiredXP(myLevel)}
               team={myTeam}
               activePokemonIndex={myActiveIndex}
+              statusCondition={myPoke?.statusCondition}
               isFainted={isMyFainted || myHp <= 0}
             />
 

@@ -103,19 +103,36 @@ export default function BagModal({
   };
 
   // Use Item on a selected Pokémon
-  const handleUseItemOnPokemon = async (targetUserPokemonId: string) => {
+  const handleUseItemOnPokemon = async (targetUserPokemonId: string, slot?: number) => {
     if (!usingItem) return;
     const targetItemId = usingItem.item_id;
     const itemName = usingItem.item?.name || usingItem.name || "Item";
+    const cat = (usingItem.item?.category || "").toLowerCase();
+    const effect = usingItem.item?.effect || {};
+
+    let endpoint = "/api/inventory/use/potion";
+    const payload: any = {
+      itemId: targetItemId,
+      userPokemonId: targetUserPokemonId,
+    };
+
+    if (cat === "ether") {
+      endpoint = "/api/inventory/use/ether";
+      if (slot) payload.moveSlot = slot;
+    } else if (cat === "evolution_stone" || cat === "stone" || effect.type === "evolution") {
+      endpoint = "/api/inventory/use/evolution-stone";
+    } else if (cat === "tm") {
+      endpoint = "/api/inventory/use/tm";
+      if (slot) payload.replaceSlot = slot;
+    } else {
+      endpoint = "/api/inventory/use/potion";
+    }
 
     try {
-      const res = await fetch("/api/inventory", {
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          itemId: targetItemId,
-          userPokemonId: targetUserPokemonId,
-        }),
+        body: JSON.stringify(payload),
       });
 
       const json = await res.json().catch(() => ({}));
@@ -148,6 +165,7 @@ export default function BagModal({
     } catch (err: any) {
       sfx.playError();
       showToast(err.message || "Failed to use item", true);
+      throw err;
     }
   };
 
@@ -241,13 +259,18 @@ export default function BagModal({
             <button
               type="button"
               onClick={handleSelectItemsTab}
-              className={`cursor-pointer px-5 sm:px-7 py-2 rounded-xl text-xs sm:text-sm font-black tracking-wider transition-all duration-100 uppercase ${
+              className={`cursor-pointer px-5 sm:px-7 py-2 rounded-xl text-xs sm:text-sm font-black tracking-wider transition-all duration-100 uppercase flex items-center gap-2 ${
                 activeTab === "items"
                   ? "bg-[#22c55e] text-[#052e16] border-2 border-[#166534] shadow-[0_3px_0_#14532d] -translate-y-0.5"
                   : "bg-[#3e2010] text-[#cbb393] hover:text-[#ffe272] border-2 border-[#261206] shadow-[0_3px_0_#180b03] hover:bg-[#4a2714]"
               }`}
             >
-              MY ITEMS
+              <span>MY ITEMS</span>
+              {totalItemCount > 0 && (
+                <span className="bg-[#facc15] text-[#381a07] text-[10px] font-black px-1.5 py-0.5 rounded-full border border-[#ca8a04] shadow-[0_1px_2px_rgba(0,0,0,0.5)]">
+                  {totalItemCount}
+                </span>
+              )}
             </button>
           </div>
 

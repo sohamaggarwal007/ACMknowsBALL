@@ -17,7 +17,7 @@ import {
   ANIMATION_BUFFER_MS,
   DISCONNECT_TIMEOUT_MS,
 } from "./constants.js";
-import { supabase, settleBattleCoins } from "./db.js";
+import { supabase, settleBattleCoins, persistBattlePokemonStats } from "./db.js";
 import { awardBattleProgression } from "../lib/progression/index.ts";
 import { getDefaultMoveForPlayer, getMatchBet } from "./pokemonHelper.js";
 
@@ -144,6 +144,13 @@ export async function executeRoundResolution(io, roomId, battleState) {
       }
     } catch (progErr) {
       console.error("[Progression Settle Error]:", progErr);
+    }
+
+    // Persist final HP and PP to Supabase for all Pokémon in both teams
+    try {
+      await persistBattlePokemonStats(updatedState);
+    } catch (saveStatsErr) {
+      console.error("[Persist Pokemon Stats Error]:", saveStatsErr);
     }
   } else if (updatedState.phase === "FORCED_SWITCH") {
     // Schedule 10-second timer for forced replacement (+ animation buffer)

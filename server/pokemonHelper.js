@@ -34,12 +34,14 @@ export function normalizePokemonForBattle(raw, fallbackId = "25", fallbackName =
     ? Object.values(raw.moves)
     : [];
 
-  const cleanMoves = rawMoves.map((m) => {
+  const cleanMoves = rawMoves.map((m, idx) => {
     const maxPp = Number(m.pp || m.attacks?.pp || 30);
     const curPp = m.current_pp != null ? Number(m.current_pp) : maxPp;
     const mName = cleanStr(m.attacks?.name) || cleanStr(m.name) || "";
     return {
       attack_id: cleanStr(m.attack_id) || cleanStr(m.id) || cleanStr(m.attacks?.id) || "",
+      slot: Number(m.slot || idx + 1),
+      user_pokemon_id: cleanStr(m.user_pokemon_id) || cleanStr(raw.id) || null,
       name: mName,
       damage: Number(m.damage != null ? m.damage : m.attacks?.damage != null ? m.attacks.damage : 0),
       accuracy: Number(m.accuracy ?? m.attacks?.accuracy ?? 100),

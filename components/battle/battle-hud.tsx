@@ -16,9 +16,21 @@ interface BattleHudProps {
   isReady?: boolean;
   readyLabel?: string;
   isFainted?: boolean;
+  statusCondition?: string | null;
   team?: PokeStats[];
   activePokemonIndex?: number;
   className?: string;
+}
+
+function getStatusBadge(status?: string | null) {
+  if (!status) return null;
+  const s = String(status).toLowerCase();
+  if (s.includes("paraly") || s === "par") return { label: "PAR", bg: "bg-[#eab308] text-black" };
+  if (s.includes("burn") || s === "brn") return { label: "BRN", bg: "bg-[#ef4444] text-white" };
+  if (s.includes("poison") || s.includes("tox") || s === "psn") return { label: "PSN", bg: "bg-[#a855f7] text-white" };
+  if (s.includes("sleep") || s === "slp") return { label: "SLP", bg: "bg-[#6b7280] text-white" };
+  if (s.includes("freeze") || s === "frz") return { label: "FRZ", bg: "bg-[#06b6d4] text-white" };
+  return { label: s.slice(0, 3).toUpperCase(), bg: "bg-gray-700 text-white" };
 }
 
 export function BattleHud({
@@ -33,10 +45,14 @@ export function BattleHud({
   isReady,
   readyLabel,
   isFainted = false,
+  statusCondition,
   team,
   activePokemonIndex,
   className = "",
 }: BattleHudProps) {
+  const activeStatus = statusCondition || (activePokemonIndex !== undefined && team ? team[activePokemonIndex]?.statusCondition : null);
+  const badge = !isFainted ? getStatusBadge(activeStatus) : null;
+
   return (
     <div className={`w-56 sm:w-72 bg-[#f8fafc] border-[3px] border-black p-2.5 shadow-[4px_4px_0_#000] select-none ${className}`}>
       <div className="flex items-center justify-between border-b-2 border-black pb-1 mb-1.5">
@@ -44,6 +60,14 @@ export function BattleHud({
           <span className="text-xs sm:text-sm font-black text-black uppercase truncate">
             {pokeName}
           </span>
+          {badge && (
+            <span
+              className={`text-[9px] font-black px-1.5 py-0.2 border border-black uppercase shadow-[1px_1px_0_#000] tracking-wider ${badge.bg}`}
+              title={activeStatus || undefined}
+            >
+              {badge.label}
+            </span>
+          )}
           {isFainted && (
             <span className="text-[9px] font-black px-1.5 py-0.5 bg-[#ef4444] text-white border border-black uppercase animate-pulse shadow-[1px_1px_0_#000]">
               FAINTED

@@ -19,6 +19,7 @@ export interface PokeStats {
   hp?: number;
   max_hp?: number;
   level?: number;
+  xp?: number;
   attack?: number;
   defense?: number;
   special_attack?: number;
@@ -31,6 +32,8 @@ export interface PokeStats {
   pokedex_id?: string | number;
   moves?: BattleMove[];
   is_fainted?: boolean;
+  statusCondition?: string | null;
+  statStages?: Record<string, number>;
   pokemon?: any;
 }
 

@@ -77,3 +77,43 @@ export async function settleBattleCoins(winnerId, loserId, coinBet) {
     console.error("[Battle Coin Settlement Error]:", settleErr);
   }
 }
+
+/**
+ * Persists final HP and PP values for all Pokemon on both teams to Supabase after battle.
+ */
+export async function persistBattlePokemonStats(battleState) {
+  if (!supabase || !battleState) return;
+  const players = [battleState.user1 || battleState.player1, battleState.user2 || battleState.player2].filter(Boolean);
+
+  for (const player of players) {
+    const team = Array.isArray(player.team) ? player.team : player.poke ? [player.poke] : [];
+    for (const poke of team) {
+      const userPokeId = poke.user_pokemon_id || (typeof poke.id === "string" && poke.id.includes("-") ? poke.id : null);
+      if (!userPokeId) continue;
+
+      const finalHp = Math.max(0, Number(poke.hp ?? poke.rem_hel ?? 0));
+      try {
+        await supabase
+          .from("user_pokemon")
+          .update({ current_hp: finalHp })
+          .eq("id", userPokeId);
+
+        if (Array.isArray(poke.moves)) {
+          for (const m of poke.moves) {
+            const slot = Number(m.slot);
+            const curPp = m.current_pp != null ? Number(m.current_pp) : null;
+            if (curPp != null && slot >= 1 && slot <= 4) {
+              await supabase
+                .from("user_pokemon_moves")
+                .update({ current_pp: Math.max(0, curPp) })
+                .eq("user_pokemon_id", userPokeId)
+                .eq("slot", slot);
+            }
+          }
+        }
+      } catch (err) {
+        console.error(`[Persist Battle Stats Error] user_pokemon ${userPokeId}:`, err);
+      }
+    }
+  }
+}
