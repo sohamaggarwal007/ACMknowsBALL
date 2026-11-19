@@ -11,8 +11,11 @@ import OnboardingWizard from "./onboarding-wizard";
 import BetModal from "./bet-modal";
 import BattleDeckModal from "./battle-deck-modal";
 import type { UserPokemonRecord } from "@/lib/services/pokemon.service";
+import Image from "next/image";
+import { sfx } from "./shared/sound-effects";
 import ShopModal from "./shop/shop-modal";
 import BagModal from "./bag/bag-modal";
+import PokedexModal from "./pokedex/pokedex-modal";
 
 interface PlayerProfile {
   id?: string;
@@ -47,6 +50,7 @@ export default function LandingScreen() {
   const [deckWarning, setDeckWarning] = useState<string | null>(null);
   const [isShopOpen, setIsShopOpen] = useState(false);
   const [isBagOpen, setIsBagOpen] = useState(false);
+  const [isPokedexOpen, setIsPokedexOpen] = useState(false);
 
   const checkActiveBattle = React.useCallback(async () => {
     try {
@@ -71,6 +75,11 @@ export default function LandingScreen() {
 
   const handleOpenBag = () => {
     setIsBagOpen(true);
+  };
+
+  const handleOpenPokedex = () => {
+    sfx.playTabClick();
+    setIsPokedexOpen(true);
   };
 
   const handleDeckUpdated = (newTeam: UserPokemonRecord[]) => {
@@ -127,6 +136,7 @@ export default function LandingScreen() {
         setNeedsOnboarding(false);
       }
     } catch (err) {
+
       console.error("Failed to load user profile:", err);
     } finally {
       setIsLoading(false);
@@ -410,28 +420,50 @@ export default function LandingScreen() {
           </div>
         </section>
 
-        <footer className="fixed bottom-4 left-0 right-0 z-30 flex items-center justify-between px-4 sm:px-10 md:px-16">
-          <div className="flex items-center gap-2 sm:gap-3">
-            <PixelButton
-              variant="yellow"
-              size="md"
-              onClick={handleOpenShop}
-              className="!min-w-[90px] sm:!min-w-[130px] md:!min-w-[150px] !px-3 sm:!px-5"
+        <footer className="fixed bottom-4 left-0 right-0 z-30 flex items-end justify-between px-4 sm:px-10 md:px-16 pointer-events-none">
+          {/* Left Controls: Pokédex stacked directly above Shop & Bag */}
+          <div className="flex flex-col items-start gap-2.5 pointer-events-auto">
+            {/* Pokédex Launch Button: Pure standalone big image */}
+            <button
+              type="button"
+              onClick={handleOpenPokedex}
+              title="Open Pokédex"
+              className="group cursor-pointer relative p-0 bg-transparent border-0 outline-none transition-transform duration-200 hover:scale-110 active:scale-95 focus:outline-none mb-1 ml-1"
             >
-              SHOP
-            </PixelButton>
+              <div className="relative w-20 h-32 sm:w-24 sm:h-38 md:w-28 md:h-44 drop-shadow-[0_8px_16px_rgba(0,0,0,0.7)] group-hover:drop-shadow-[0_12px_24px_rgba(0,0,0,0.9)] transition-all">
+                <Image
+                  src="/Pokedex.png"
+                  alt="Pokédex"
+                  fill
+                  priority
+                  className="object-contain select-none pointer-events-none"
+                />
+              </div>
+            </button>
 
-            <PixelButton
-              variant="blue"
-              size="md"
-              onClick={handleOpenBag}
-              className="!min-w-[90px] sm:!min-w-[130px] md:!min-w-[150px] !px-3 sm:!px-5"
-            >
-              BAG
-            </PixelButton>
+            {/* Shop & Bag Buttons */}
+            <div className="flex items-center gap-2 sm:gap-3">
+              <PixelButton
+                variant="yellow"
+                size="md"
+                onClick={handleOpenShop}
+                className="!min-w-[90px] sm:!min-w-[130px] md:!min-w-[150px] !px-3 sm:!px-5"
+              >
+                SHOP
+              </PixelButton>
+
+              <PixelButton
+                variant="blue"
+                size="md"
+                onClick={handleOpenBag}
+                className="!min-w-[90px] sm:!min-w-[130px] md:!min-w-[150px] !px-3 sm:!px-5"
+              >
+                BAG
+              </PixelButton>
+            </div>
           </div>
 
-          <div className="flex flex-col items-center">
+          <div className="flex flex-col items-center pointer-events-auto">
             {deckWarning && (
               <span className="mb-2 text-xs font-black text-[#ef4444] bg-black/80 px-3 py-1 rounded-xl border border-[#ef4444] shadow-[0_2px_4px_rgba(0,0,0,0.5)] animate-bounce">
                 {deckWarning}
@@ -539,6 +571,12 @@ export default function LandingScreen() {
           onInventoryChanged={() => {
             checkUserStatus();
           }}
+        />
+
+        {/* Dedicated National Pokédex Archive Modal */}
+        <PokedexModal
+          isOpen={isPokedexOpen}
+          onClose={() => setIsPokedexOpen(false)}
         />
       </div>
     </main>
