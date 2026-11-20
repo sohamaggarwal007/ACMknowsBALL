@@ -12,7 +12,7 @@ export interface PokedexAttack {
   effect: string | null;
   description: string | null;
   unlock_level: number;
-  learn_method: "level_up" | "tm" | string;
+  learn_method: "level_up" | string;
   priority?: number;
 }
 
@@ -56,7 +56,6 @@ export interface PokedexPokemon {
   // Attack lists
   initial_attacks: PokedexAttack[]; // unlock_level === 1 && learn_method === 'level_up'
   level_up_attacks: PokedexAttack[]; // unlock_level > 1 && learn_method === 'level_up'
-  tm_attacks: PokedexAttack[]; // learn_method === 'tm'
   all_attacks: PokedexAttack[];
 
   // Evolution chain
@@ -93,7 +92,7 @@ export async function getPokedexCatalog(supabase: SupabaseClient): Promise<Poked
       supabase.from("pokemon").select("*").order("sprite_url", { ascending: true }),
       supabase.from("pokemon_types").select("*"),
       supabase.from("attacks").select("*"),
-      supabase.from("pokemon_attacks").select("*"),
+      supabase.from("pokemon_attacks").select("*").neq("learn_method", "tm"),
       supabase.from("pokemon_evolutions").select("*"),
       supabase.from("evolution_conditions").select("*"),
       supabase.from("items").select("*"),
@@ -209,9 +208,10 @@ export async function getPokedexCatalog(supabase: SupabaseClient): Promise<Poked
       };
     }
 
-    // Group attacks by Pokemon ID
+    // Group attacks by Pokemon ID (excluding TM attacks)
     const pokemonAttacksMap = new Map<string, PokedexAttack[]>();
     for (const pa of rawPokemonAttacks || []) {
+      if (pa.learn_method === "tm") continue;
       const pId = String(pa.pokemon_id);
       const rawAtk = attackMap.get(String(pa.attack_id));
       if (!rawAtk) continue;
@@ -257,20 +257,16 @@ export async function getPokedexCatalog(supabase: SupabaseClient): Promise<Poked
       const speed = Number(poke.speed || 50);
       const total_stats = hp + attack + defense + special_attack + special_defense + speed;
 
-      const allAttacks = (pokemonAttacksMap.get(pId) || []).sort((a, b) => {
-        if (a.learn_method !== b.learn_method) {
-          return a.learn_method === "level_up" ? -1 : 1;
-        }
-        return a.unlock_level - b.unlock_level;
-      });
+      const allAttacks = (pokemonAttacksMap.get(pId) || []).sort(
+        (a, b) => a.unlock_level - b.unlock_level
+      );
 
       const initial_attacks = allAttacks.filter(
-        (a) => a.learn_method === "level_up" && a.unlock_level <= 1
+        (a) => a.unlock_level <= 1
       );
       const level_up_attacks = allAttacks.filter(
-        (a) => a.learn_method === "level_up" && a.unlock_level > 1
+        (a) => a.unlock_level > 1
       );
-      const tm_attacks = allAttacks.filter((a) => a.learn_method === "tm");
 
       // Evolution tree for this lineage
       const rootId = getLineageRoot(pId);
@@ -320,7 +316,6 @@ export async function getPokedexCatalog(supabase: SupabaseClient): Promise<Poked
         sprite_url: pokedexNum,
         initial_attacks,
         level_up_attacks,
-        tm_attacks,
         all_attacks: allAttacks,
         evolution_tree,
         evolves_from,

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { apiHandler, parseBody, requireAuth, BadRequestError } from "@/lib/api";
-import { initMiniBossSession, getMiniBossProgress, MINI_BOSSES } from "@/lib/mini-boss";
-import { getUserTeam, getUserProfile } from "@/lib/services";
+import { initMiniBossSession } from "@/lib/mini-boss";
+import { getUserTeam, getUserProfile, getUserBossProgress, getBossStats } from "@/lib/services";
 
 const startSchema = z.object({
   bossId: z.enum(["articuno", "zapdos", "moltres"]).default("articuno"),
@@ -12,29 +12,15 @@ export const POST = apiHandler(async (request: Request) => {
   const body = await parseBody(request, startSchema).catch(() => ({ bossId: "articuno" as const }));
   const bossId = body.bossId || "articuno";
 
-  const targetBoss = MINI_BOSSES[bossId];
+  // Check if user has already defeated this mini-boss
+  const userProgress = await getUserBossProgress(user.id, adminSupabase);
+  if (userProgress.defeated.includes(bossId)) {
+    throw new BadRequestError("You have already defeated this mini-boss! You cannot fight it again.");
+  }
+
+  const targetBoss = await getBossStats(bossId, adminSupabase);
   if (!targetBoss) {
     throw new BadRequestError("Invalid mini-boss selected.");
-  }
-
-  // Verify unlocking progression
-  const unlockedStage = await getMiniBossProgress(user.id);
-  if (unlockedStage >= 4) {
-    throw new BadRequestError(
-      "You have conquered all 3 Legendary Birds! The mini-boss arena is completed."
-    );
-  }
-
-  if (targetBoss.stage < unlockedStage) {
-    throw new BadRequestError(
-      `You have already defeated ${targetBoss.name}! You cannot challenge previous mini-bosses.`
-    );
-  }
-
-  if (targetBoss.stage > unlockedStage) {
-    throw new BadRequestError(
-      `Defeat ${unlockedStage === 1 ? "Articuno" : "Zapdos"} first to unlock ${targetBoss.name}!`
-    );
   }
 
   const profile = await getUserProfile(adminSupabase, user.id);
@@ -85,6 +71,7 @@ export const POST = apiHandler(async (request: Request) => {
     gameTag: profile?.game_tag || "TRAINER",
     team,
     bossId,
+    supabase: adminSupabase,
   });
 
   return res;

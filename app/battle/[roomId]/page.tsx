@@ -116,7 +116,7 @@ export default function BattleArenaPage() {
   const handleReturnToDashboard = () => {
     clearAnimTimeouts();
     disconnectSocket();
-    window.location.href = "/dashboard";
+    window.location.replace("/dashboard");
   };
 
   // 1. Fetch current user and initial match state
@@ -262,9 +262,17 @@ export default function BattleArenaPage() {
   // Chess.com style disconnect grace timer synchronizer
   const oppDisconnected = Boolean(
     battleState?.disconnectedPlayerId &&
-    battleState.disconnectedPlayerId !== currentUserId &&
+    String(battleState.disconnectedPlayerId) !== String(currentUserId) &&
     battleState.status === "ACTIVE"
   );
+
+  const handleClaimWin = useCallback(() => {
+    if (!roomId || !currentUserId || !oppDisconnected) return;
+    const socket = getSocket();
+    if (socket && socket.connected) {
+      socket.emit("claim_abandoned_win", { roomId, userId: currentUserId });
+    }
+  }, [roomId, currentUserId, oppDisconnected]);
 
   useEffect(() => {
     if (!battleState?.disconnectDeadline || !oppDisconnected) {
@@ -274,12 +282,15 @@ export default function BattleArenaPage() {
     const updateDisconnectTimer = () => {
       const remaining = Math.max(0, Math.ceil((battleState.disconnectDeadline! - Date.now()) / 1000));
       setDisconnectTimeLeft(remaining);
+      if (remaining <= 0) {
+        handleClaimWin();
+      }
     };
 
     updateDisconnectTimer();
     const interval = setInterval(updateDisconnectTimer, 500);
     return () => clearInterval(interval);
-  }, [battleState?.disconnectDeadline, oppDisconnected]);
+  }, [battleState?.disconnectDeadline, oppDisconnected, handleClaimWin]);
 
   // 4. Connect to real-time socket room and handle turns & switches
   useEffect(() => {
@@ -288,7 +299,16 @@ export default function BattleArenaPage() {
     const socket = connectSocket();
     if (!socket) return;
 
-    socket.emit("join_battle", { roomId, userId: currentUserId });
+    const joinPayload = { roomId, userId: currentUserId };
+
+    function emitJoin() {
+      socket.emit("join_battle", joinPayload);
+    }
+
+    if (socket.connected) {
+      emitJoin();
+    }
+    socket.on("connect", emitJoin);
 
     function onBattleState(state: BattleState) {
       if (!state) return;
@@ -554,6 +574,7 @@ export default function BattleArenaPage() {
     socket.on("player_disconnected", onPlayerDisconnected);
 
     return () => {
+      socket.off("connect", emitJoin);
       socket.off("battle_state", onBattleState);
       socket.off("battle_settlement", onBattleSettlement);
       socket.off("battle_error", onBattleError);
@@ -568,8 +589,6 @@ export default function BattleArenaPage() {
   const handleSelectMove = (move: BattleMove) => {
     if (!battleState || battleState.status !== "ACTIVE" || isResolvingTurn || battleState.phase !== "SELECTION") return;
     if (isLockedIn) return;
-    const currentPP = move.current_pp != null ? move.current_pp : (move.pp ?? 30);
-    if (currentPP <= 0) return;
 
     setIsLockedIn(true);
     setSelectedMoveName(move.name);
@@ -647,10 +666,15 @@ export default function BattleArenaPage() {
   const handleConfirmForfeit = () => {
     setIsForfeitModalOpen(false);
     const socket = getSocket();
-    if (socket) {
+    if (socket && socket.connected) {
       socket.emit("forfeit", { roomId, userId: currentUserId });
+      // Allow 150ms buffer to ensure forfeit packet is transmitted before tearing down socket
+      setTimeout(() => {
+        handleReturnToDashboard();
+      }, 150);
+    } else {
+      handleReturnToDashboard();
     }
-    handleReturnToDashboard();
   };
 
   if (error) {
@@ -694,13 +718,15 @@ export default function BattleArenaPage() {
   const p1 = battleState.user1 || battleState.player1;
   const p2 = battleState.user2 || battleState.player2;
 
-  const isPlayer1 = currentUserId === (p1?.id || p1?.userId);
+  const isPlayer1 = String(currentUserId) === String(p1?.id || p1?.userId);
   const myUser = isPlayer1 ? p1 : p2;
   const oppUser = isPlayer1 ? p2 : p1;
 
   const isWinner =
     battleState.status === "FINISHED" &&
-    (battleState.winner === currentUserId || battleState.winner === myUser?.id);
+    (String(battleState.winner) === String(currentUserId) ||
+      String(battleState.winner) === String(myUser?.userId) ||
+      String(battleState.winner) === String(myUser?.id));
 
   // Extract battle teams (1 to 3 Pokémon)
   const myTeam: PokeStats[] =
@@ -783,7 +809,7 @@ export default function BattleArenaPage() {
 
   return (
     <main
-      className={`relative min-h-screen w-full select-none bg-[url('/pokemon_battle_page.jpg')] bg-cover bg-center bg-no-repeat flex flex-col justify-between overflow-hidden font-mono ${
+      className={`relative min-h-screen w-full select-none bg-[url('/pokemon_battle_page.webp')] bg-cover bg-center bg-no-repeat flex flex-col justify-between overflow-hidden font-mono ${
         screenShake ? "anim-screen-shake" : ""
       }`}
     >
@@ -851,6 +877,7 @@ export default function BattleArenaPage() {
         disconnectTimeLeft={disconnectTimeLeft}
         myReady={myReady}
         onForfeit={handleForfeit}
+        onClaimWin={handleClaimWin}
       />
 
       {/* Main Battle Scene (Full Screen Arena) */}

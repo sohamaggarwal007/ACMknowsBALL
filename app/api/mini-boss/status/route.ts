@@ -1,24 +1,22 @@
 import { apiHandler, requireAuth } from "@/lib/api";
-import { getMiniBossProgress, MINI_BOSSES } from "@/lib/mini-boss";
+import { getAllBossStats, getUserBossProgress } from "@/lib/services";
 
 export const GET = apiHandler(async () => {
-  const { user } = await requireAuth();
-  const unlockedStage = await getMiniBossProgress(user.id);
-  const isCompleted = unlockedStage >= 4;
+  const { user, adminSupabase } = await requireAuth();
+  const progress = await getUserBossProgress(user.id, adminSupabase);
+  const allStats = await getAllBossStats(adminSupabase);
 
-  const currentBossId =
-    unlockedStage === 1
-      ? "articuno"
-      : unlockedStage === 2
-      ? "zapdos"
-      : unlockedStage === 3
-      ? "moltres"
-      : null;
+  const miniBosses = [allStats.articuno, allStats.zapdos, allStats.moltres].filter(Boolean);
+  const defeatedBosses = progress.defeated || [];
+  const availableBosses = miniBosses.filter((b) => !defeatedBosses.includes(b.id));
 
   return {
-    unlockedStage,
-    isCompleted,
-    currentBossId,
-    bosses: Object.values(MINI_BOSSES),
+    defeatedBosses,
+    foughtBosses: progress.fought || [],
+    availableBosses,
+    bosses: availableBosses,
+    allMiniBosses: miniBosses,
+    isCompleted: availableBosses.length === 0,
+    unlockedStage: defeatedBosses.length + 1,
   };
 });

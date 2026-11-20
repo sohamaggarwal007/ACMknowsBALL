@@ -113,6 +113,12 @@ export async function executeRoundResolution(io, roomId, battleState) {
     updatedState.betAmount = coinBet;
     updatedState.pot = coinBet * 2;
 
+    // Synchronously clear active battle mappings for both players immediately so they can re-queue!
+    const p1 = updatedState.user1 || updatedState.player1;
+    const p2 = updatedState.user2 || updatedState.player2;
+    if (p1) await clearUserActiveBattle(p1.userId || p1.id);
+    if (p2) await clearUserActiveBattle(p2.userId || p2.id);
+
     // 1. Immediately save and broadcast finished battle state so clients see final hit & faint instantly!
     await saveBattleState(roomId, updatedState);
     io.to(roomId).emit("battle_state", updatedState);
@@ -120,11 +126,6 @@ export async function executeRoundResolution(io, roomId, battleState) {
     // 2. Perform DB settlements asynchronously in the background without blocking client animations
     (async () => {
       try {
-        const p1 = updatedState.user1 || updatedState.player1;
-        const p2 = updatedState.user2 || updatedState.player2;
-        if (p1) await clearUserActiveBattle(p1.userId || p1.id);
-        if (p2) await clearUserActiveBattle(p2.userId || p2.id);
-
         if (!updatedState.isDraw) {
           const winnerId = updatedState.winner;
           const loserId = updatedState.loser;
@@ -289,14 +290,16 @@ export function scheduleDisconnectTimer(io, roomId, disconnectedUserId) {
         if (!battleState || battleState.status !== "ACTIVE") return;
 
         // Ensure the player is still marked as disconnected
-        if (battleState.disconnectedPlayerId !== disconnectedUserId) return;
+        if (String(battleState.disconnectedPlayerId) !== String(disconnectedUserId)) return;
 
         const p1 = battleState.user1 || battleState.player1;
         const p2 = battleState.user2 || battleState.player2;
-        const isU1 = (p1.userId || p1.id) === disconnectedUserId;
-        const winnerId = isU1 ? (p2.userId || p2.id) : (p1.userId || p1.id);
-        const disconnectedName = isU1 ? p1.gameTag : p2.gameTag;
-        const winnerName = isU1 ? p2.gameTag : p1.gameTag;
+        const p1Id = p1?.userId || p1?.id;
+        const p2Id = p2?.userId || p2?.id;
+        const isU1 = String(p1Id) === String(disconnectedUserId);
+        const winnerId = isU1 ? p2Id : p1Id;
+        const disconnectedName = isU1 ? p1?.gameTag : p2?.gameTag;
+        const winnerName = isU1 ? p2?.gameTag : p1?.gameTag;
 
         clearRoundTimer(roomId);
         clearDisconnectTimer(roomId);
@@ -318,11 +321,13 @@ export function scheduleDisconnectTimer(io, roomId, disconnectedUserId) {
         battleState.betAmount = coinBet;
         battleState.pot = coinBet * 2;
 
-        await settleBattleCoins(winnerId, disconnectedUserId, coinBet);
         await clearUserActiveBattle(winnerId);
         await clearUserActiveBattle(disconnectedUserId);
         await saveBattleState(roomId, battleState);
         io.to(roomId).emit("battle_state", battleState);
+        settleBattleCoins(winnerId, disconnectedUserId, coinBet).catch((err) =>
+          console.error("[Disconnect Coin Settle Error]:", err)
+        );
       } catch (err) {
         console.error("[Disconnect Timer Error]:", err);
       }

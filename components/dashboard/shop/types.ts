@@ -101,40 +101,40 @@ export const RARITY_CONFIG: Record<
 > = {
   premium: {
     label: "PREMIUM",
-    icon: "★",
+    icon: "",
     badgeStyle:
       "bg-[#78350f] text-[#fef08a] border-[#f59e0b] shadow-[0_0_8px_rgba(251,191,36,0.55)]",
     borderStyle: "border-[#d97706]/70 hover:border-[#fbbf24]",
-    separatorTitle: "★ PREMIUM TIER (Top Evolution & Elite Champions)",
+    separatorTitle: "PREMIUM TIER (Top Evolution & Elite Champions)",
   },
   rare: {
     label: "RARE",
-    icon: "✦",
+    icon: "",
     badgeStyle:
       "bg-[#581c87] text-[#f3e8ff] border-[#c084fc] shadow-[0_0_6px_rgba(192,132,252,0.4)]",
     borderStyle: "border-[#9333ea]/70 hover:border-[#a855f7]",
-    separatorTitle: "✦ RARE TIER (Pre-Dragon & Pseudo-Legendary)",
+    separatorTitle: "RARE TIER (Pre-Dragon & Pseudo-Legendary)",
   },
   starter: {
     label: "STARTER",
-    icon: "◆",
+    icon: "",
     badgeStyle: "bg-[#0c4a6e] text-[#bae6fd] border-[#38bdf8]",
     borderStyle: "border-[#0284c7]/70 hover:border-[#38bdf8]",
-    separatorTitle: "◆ STARTER POKÉMON (Regional Legends)",
+    separatorTitle: "STARTER POKÉMON (Regional Legends)",
   },
   uncommon: {
     label: "UNCOMMON",
-    icon: "●",
+    icon: "",
     badgeStyle: "bg-[#064e3b] text-[#a7f3d0] border-[#34d399]",
     borderStyle: "border-[#059669]/70 hover:border-[#10b981]",
-    separatorTitle: "● UNCOMMON TIER (Battle Heavyweights)",
+    separatorTitle: "UNCOMMON TIER (Battle Heavyweights)",
   },
   common: {
     label: "COMMON",
-    icon: "○",
+    icon: "",
     badgeStyle: "bg-[#1e293b] text-[#cbd5e1] border-[#94a3b8]",
     borderStyle: "border-[#475569]/70 hover:border-[#64748b]",
-    separatorTitle: "○ COMMON TIER (Loyal Companions)",
+    separatorTitle: "COMMON TIER (Loyal Companions)",
   },
 };
 
@@ -156,39 +156,39 @@ export const ITEM_CATEGORY_CONFIG: Record<
 > = {
   potion: {
     label: "HEALING",
-    icon: "💊",
+    icon: "",
     badgeStyle: "bg-[#064e3b] text-[#6ee7b7] border-[#10b981]",
-    separatorTitle: "💊 POTIONS & MEDICINE (HP Recovery)",
+    separatorTitle: "POTIONS & MEDICINE (HP Recovery)",
   },
   revive: {
     label: "REVIVE",
-    icon: "✨",
+    icon: "",
     badgeStyle: "bg-[#78350f] text-[#fde047] border-[#eab308]",
-    separatorTitle: "✨ REVIVE ITEMS (Faint Recovery)",
+    separatorTitle: "REVIVE ITEMS (Faint Recovery)",
   },
   ether: {
     label: "ETHER",
-    icon: "🧪",
+    icon: "",
     badgeStyle: "bg-[#0c4a6e] text-[#7dd3fc] border-[#0284c7]",
-    separatorTitle: "🧪 ETHER & PP RESTORE",
+    separatorTitle: "ETHER & PP RESTORE",
   },
   evolution_stone: {
     label: "EVOLUTION",
-    icon: "💎",
+    icon: "",
     badgeStyle: "bg-[#581c87] text-[#e9d5ff] border-[#a855f7]",
-    separatorTitle: "💎 EVOLUTION STONES & CATALYSTS",
+    separatorTitle: "EVOLUTION STONES & CATALYSTS",
   },
   stone: {
     label: "EVOLUTION",
-    icon: "💎",
+    icon: "",
     badgeStyle: "bg-[#581c87] text-[#e9d5ff] border-[#a855f7]",
-    separatorTitle: "💎 EVOLUTION STONES & CATALYSTS",
+    separatorTitle: "EVOLUTION STONES & CATALYSTS",
   },
   tm: {
     label: "TM MOVES",
-    icon: "💿",
+    icon: "",
     badgeStyle: "bg-[#312e81] text-[#c7d2fe] border-[#6366f1]",
-    separatorTitle: "💿 TECHNICAL MACHINES (TMs)",
+    separatorTitle: "TECHNICAL MACHINES (TMs)",
   },
 };
 

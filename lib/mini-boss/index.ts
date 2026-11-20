@@ -2,6 +2,12 @@ import { redis } from "../redis.js";
 import { calculateDamage } from "../battle/calculateDamage.js";
 import { calculatePokemonStats } from "../progression/calculatePokemonStats.ts";
 import { awardBossVictoryProgression } from "../progression/awardBossProgression.ts";
+import {
+  getBossStats,
+  getUserBossProgress,
+  recordBossFought,
+  recordBossDefeated,
+} from "../services/boss-stats.service.ts";
 
 export interface MiniBossConfig {
   id: "articuno" | "zapdos" | "moltres";
@@ -168,13 +174,24 @@ export async function initMiniBossSession({
   gameTag,
   team,
   bossId = "articuno",
+  supabase,
 }: {
   userId: string;
   gameTag: string;
   team: any[];
   bossId?: string;
+  supabase?: any;
 }) {
-  const boss = MINI_BOSSES[bossId] || MINI_BOSSES.articuno;
+  const boss = await getBossStats(bossId, supabase);
+
+  // Prevent fighting a mini-boss that has already been defeated
+  const userProgress = await getUserBossProgress(userId, supabase);
+  if (userProgress.defeated.includes(boss.id)) {
+    throw new Error(`You have already defeated ${boss.name}! You cannot fight it again.`);
+  }
+
+  // Record that the user fought this boss
+  await recordBossFought(userId, boss.id, supabase);
 
   const formattedTeam = (team || []).slice(0, 3).map((p) => {
     const species = p.pokemon || {};
@@ -285,7 +302,7 @@ export async function processMiniBossAttack({
     return { success: false, error: "This battle has already ended." };
   }
 
-  const boss = MINI_BOSSES[session.bossId] || MINI_BOSSES.articuno;
+  const boss = await getBossStats(session.bossId, supabase);
   const activePoke = session.team[session.activeIdx];
   if (!activePoke || activePoke.currentHp <= 0) {
     const hasAlive = session.team.some((p: any) => p.currentHp > 0);
@@ -303,11 +320,8 @@ export async function processMiniBossAttack({
   }
 
   const playerMove = activePoke.moves[moveIndex] || activePoke.moves[0];
-  if (playerMove.current_pp <= 0) {
-    return { success: false, error: "No PP left for this move." };
-  }
-
-  playerMove.current_pp = Math.max(0, playerMove.current_pp - 1);
+  const maxPp = Number(playerMove.pp || 25);
+  playerMove.current_pp = maxPp; // PP never runs out / always reset
 
   // Player damage against mini boss
   const isSpecial = playerMove.category === "special";
@@ -339,8 +353,9 @@ export async function processMiniBossAttack({
     session.status = "VICTORY";
     session.bossHp = 0;
 
-    // Unlock next stage
+    // Unlock next stage and record boss as permanently defeated
     const nextUnlockedStage = await unlockNextMiniBoss(userId, boss.stage);
+    await recordBossDefeated(userId, boss.id, supabase);
 
     let progressionResult: any = null;
     if (supabase) {
@@ -427,40 +442,14 @@ export async function processMiniBossAttack({
       session.status = "DEFEAT";
       allFainted = true;
 
-      // In PvP, even on LOSS, participation XP is awarded!
-      // Base 50 XP + (boss.level * 5) + proportional damage XP
-      const damageDealt = Math.max(0, boss.maxHp - session.bossHp);
-      const damageRatio = Math.min(1, damageDealt / boss.maxHp);
-      const participationXP = Math.max(50, 50 + boss.level * 5);
-      const damageXP = Math.floor(damageRatio * (boss.rewards.xp * 0.4));
-      const lossEarnedXP = Math.max(50, participationXP + damageXP);
-
-      let progressionResult: any = null;
-      if (supabase) {
-        try {
-          progressionResult = await awardBossVictoryProgression({
-            supabase,
-            userId,
-            team: session.team,
-            rewards: {
-              coins: Math.floor(damageRatio * boss.rewards.coins * 0.3),
-              score: Math.floor(damageRatio * boss.rewards.score * 0.3),
-              xp: lossEarnedXP,
-            },
-          });
-        } catch (awardErr) {
-          console.error("[MiniBoss] Defeat Progression Error:", awardErr);
-        }
-      }
-
       // Clean up Redis session immediately on defeat so rematch starts fresh
       await redis.del(`mini_boss_session:${userId}`);
 
       return {
         success: true,
         outcome: "DEFEAT",
-        earnedXP: lossEarnedXP,
-        progression: progressionResult?.teamProgression || [],
+        earnedXP: 0,
+        progression: [],
         needsSwitch: false,
         playerMove: playerMove.name,
         playerDmg,
@@ -473,7 +462,7 @@ export async function processMiniBossAttack({
         team: session.team,
         activeIdx: session.activeIdx,
         faintedPokemonName: activePoke.name,
-        message: `Your team fainted! Earned +${lossEarnedXP} Battle XP for participating.`,
+        message: "Your team fainted! Train your Pokémon and try again!",
       };
     } else {
       needsSwitch = true;
@@ -538,7 +527,7 @@ export async function switchMiniBossPokemon({
     return { success: false, error: "Cannot switch to a fainted Pokémon!" };
   }
 
-  const boss = MINI_BOSSES[session.bossId] || MINI_BOSSES.articuno;
+  const boss = await getBossStats(session.bossId, supabase);
   const prevPoke = session.team[session.activeIdx];
   const isForcedSwitch = !prevPoke || prevPoke.currentHp <= 0;
 
@@ -580,37 +569,13 @@ export async function switchMiniBossPokemon({
         session.status = "DEFEAT";
         allFainted = true;
 
-        const damageDealt = Math.max(0, boss.maxHp - session.bossHp);
-        const damageRatio = Math.min(1, damageDealt / boss.maxHp);
-        const participationXP = Math.max(50, 50 + boss.level * 5);
-        const damageXP = Math.floor(damageRatio * (boss.rewards.xp * 0.4));
-        const lossEarnedXP = Math.max(50, participationXP + damageXP);
-
-        let progressionResult: any = null;
-        if (supabase) {
-          try {
-            progressionResult = await awardBossVictoryProgression({
-              supabase,
-              userId,
-              team: session.team,
-              rewards: {
-                coins: Math.floor(damageRatio * boss.rewards.coins * 0.3),
-                score: Math.floor(damageRatio * boss.rewards.score * 0.3),
-                xp: lossEarnedXP,
-              },
-            });
-          } catch (awardErr) {
-            console.error("[MiniBoss] Switch Defeat Progression Error:", awardErr);
-          }
-        }
-
         await redis.del(`mini_boss_session:${userId}`);
 
         return {
           success: true,
           outcome: "DEFEAT",
-          earnedXP: lossEarnedXP,
-          progression: progressionResult?.teamProgression || [],
+          earnedXP: 0,
+          progression: [],
           isForcedSwitch,
           bossMove: bossMove ? bossMove.name : null,
           bossDmg,
@@ -619,7 +584,7 @@ export async function switchMiniBossPokemon({
           activePokemonHp: 0,
           team: session.team,
           switchedToName: targetPoke.name,
-          message: `Your team fainted! Earned +${lossEarnedXP} Battle XP for participating.`,
+          message: "Your team fainted! Train your Pokémon and try again!",
         };
       } else {
         await redis.setex(`mini_boss_session:${userId}`, 3600, JSON.stringify(session));

@@ -239,6 +239,63 @@ export async function getShopPokemon(supabase: SupabaseClient): Promise<ShopPoke
       .order("name", { ascending: true });
 
     if (allPokes && allPokes.length > 0) {
+      const fallbackPokeIds = allPokes.filter((p) => !p.isstarter).map((p) => p.id);
+
+      // Fetch level_up attacks for fallback pokemon if available
+      const fallbackAttacksMap = new Map<string, AvailableMove[]>();
+      if (fallbackPokeIds.length > 0) {
+        const { data: fbAttacks } = await supabase
+          .from("pokemon_attacks")
+          .select(`
+            pokemon_id,
+            attack_id,
+            unlock_level,
+            attacks:attacks (
+              id,
+              name,
+              damage,
+              accuracy,
+              pp,
+              category,
+              type_id
+            )
+          `)
+          .in("pokemon_id", fallbackPokeIds)
+          .eq("learn_method", "level_up")
+          .order("unlock_level", { ascending: true });
+
+        for (const pa of (fbAttacks || []) as any[]) {
+          const pid = pa.pokemon_id;
+          const a = pa.attacks;
+          if (!a || !pid) continue;
+          const typeName = (typeMap.get(Number(a.type_id)) || "NORMAL").toUpperCase();
+          const existing = fallbackAttacksMap.get(pid) || [];
+          existing.push({
+            id: a.id || pa.attack_id,
+            name: a.name || "Tackle",
+            damage: Number(a.damage ?? 0),
+            accuracy: Number(a.accuracy ?? 100),
+            pp: Number(a.pp ?? 20),
+            category: a.category || "physical",
+            type: typeName,
+            unlock_level: Number(pa.unlock_level || 1),
+          });
+          fallbackAttacksMap.set(pid, existing);
+        }
+      }
+
+      // Canonical Common Tier species
+      const COMMON_NAMES = new Set([
+        "pidgey", "rattata", "caterpie", "weedle", "spearow", "zubat",
+        "geodude", "sandshrew", "oddish", "poliwag", "machop", "pichu",
+        "psyduck", "abra", "gastly", "eevee", "munchlax", "riolu", "goomy", "onix"
+      ]);
+      const UNCOMMON_NAMES = new Set([
+        "pidgeotto", "raticate", "metapod", "kakuna", "fearow", "golbat",
+        "graveler", "sandslash", "gloom", "poliwhirl", "machoke", "pikachu",
+        "golduck", "kadabra", "haunter"
+      ]);
+
       for (const p of allPokes) {
         if (p.isstarter) continue; // Starters are reserved for onboarding
 
@@ -252,14 +309,23 @@ export async function getShopPokemon(supabase: SupabaseClient): Promise<ShopPoke
           types.push((typeMap.get(Number(p.type2_id))!).toUpperCase());
         }
 
+        const nameLower = String(p.name || "").toLowerCase();
         const statTotal = (p.hp || 50) + (p.attack || 50) + (p.defense || 50) + (p.speed || 50);
-        // Fair pricing: 20-35 coins so starting balance (100 coins) allows buying multiple
-        const price = Math.min(35, Math.max(20, Math.round(statTotal / 12)));
+        // Fair pricing: 15-35 coins so starting balance (100 coins) allows buying multiple
+        const price = Math.min(35, Math.max(15, Math.round(statTotal / 12)));
 
         let rarity = "common";
-        if (statTotal > 320) rarity = "legendary";
-        else if (statTotal > 260) rarity = "epic";
-        else if (statTotal > 200) rarity = "rare";
+        if (COMMON_NAMES.has(nameLower)) {
+          rarity = "common";
+        } else if (UNCOMMON_NAMES.has(nameLower) || (statTotal > 190 && statTotal <= 250)) {
+          rarity = "uncommon";
+        } else if (statTotal > 320) {
+          rarity = "premium";
+        } else if (statTotal > 250) {
+          rarity = "rare";
+        }
+
+        const moves = fallbackAttacksMap.get(p.id) || [];
 
         result.push({
           id: p.id,
@@ -273,7 +339,7 @@ export async function getShopPokemon(supabase: SupabaseClient): Promise<ShopPoke
           price,
           rarity,
           level: 1,
-          available_moves: [],
+          available_moves: moves,
         });
       }
     }
@@ -1077,7 +1143,7 @@ export async function getUserInventory(supabase: SupabaseClient, userId: string)
     const rawMoves = movesByUpId[p.id] || [];
     const moves = rawMoves.map((m: any) => {
       const maxPp = Number(m.attacks?.pp ?? m.pp ?? 20);
-      const curPp = m.current_pp != null ? Number(m.current_pp) : maxPp;
+      const curPp = maxPp;
       return {
         attack_id: m.attack_id,
         slot: m.slot,

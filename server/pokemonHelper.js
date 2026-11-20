@@ -36,7 +36,7 @@ export function normalizePokemonForBattle(raw, fallbackId = "25", fallbackName =
 
   const cleanMoves = rawMoves.map((m, idx) => {
     const maxPp = Number(m.pp || m.attacks?.pp || 30);
-    const curPp = m.current_pp != null ? Number(m.current_pp) : maxPp;
+    const curPp = maxPp;
     const mName = cleanStr(m.attacks?.name) || cleanStr(m.name) || "";
     return {
       attack_id: cleanStr(m.attack_id) || cleanStr(m.id) || cleanStr(m.attacks?.id) || "",
@@ -109,18 +109,19 @@ export function getPlayerMovesArray(player) {
  */
 export function getDefaultMoveForPlayer(player) {
   const moves = getPlayerMovesArray(player);
-  const withPP = moves.find((m) => (m.current_pp ?? m.pp ?? 1) > 0);
-  if (withPP) {
+  const selected = moves[0];
+  if (selected) {
+    const maxPp = Number(selected.pp ?? 30);
     return {
-      name: withPP.name || "Tackle",
-      damage: Number(withPP.damage || 40),
-      accuracy: Number(withPP.accuracy ?? 100),
-      priority: Number(withPP.priority || 0),
-      category: withPP.category || "physical",
-      type: withPP.type || "normal",
-      current_pp: Number(withPP.current_pp ?? withPP.pp ?? 30),
-      pp: Number(withPP.pp ?? 30),
-      attack_id: withPP.attack_id || withPP.id,
+      name: selected.name || "Tackle",
+      damage: Number(selected.damage || 40),
+      accuracy: Number(selected.accuracy ?? 100),
+      priority: Number(selected.priority || 0),
+      category: selected.category || "physical",
+      type: selected.type || "normal",
+      current_pp: maxPp,
+      pp: maxPp,
+      attack_id: selected.attack_id || selected.id,
     };
   }
   return {

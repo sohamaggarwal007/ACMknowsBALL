@@ -302,7 +302,7 @@ export default function ShopModal({
       setEvolutionSuccess(json.data);
 
       showToast(
-        `🎉 Congratulations! Your Eevee evolved into ${confirmingEvolution.targetPokemon.name}!`
+        `Congratulations! Your Eevee evolved into ${confirmingEvolution.targetPokemon.name}!`
       );
 
       onPokemonEvolved?.(json.data);
@@ -369,7 +369,7 @@ export default function ShopModal({
             {/* Market Badge */}
             <div className="flex items-center gap-1.5 bg-[#311709] px-3 py-1.5 rounded-xl border-2 border-[#200e04] shadow-[inset_0_2px_4px_rgba(0,0,0,0.6)]">
               <span className="font-press-start text-xs sm:text-sm text-[#ffe272] tracking-wider uppercase">
-                🛒 POKÉ MARKET
+                POKÉ MARKET
               </span>
             </div>
 
@@ -426,7 +426,6 @@ export default function ShopModal({
                   : "bg-[#281307] text-[#8c7464] hover:text-[#cbb393] border-2 border-[#190a03]"
               }`}
             >
-              <span>{hasEevee ? "🧬" : "🔒"}</span>
               <span>EVOLVE EEVEE</span>
               {hasEevee && (
                 <span className="h-2 w-2 rounded-full bg-[#22c55e] animate-pulse" />
@@ -575,9 +574,6 @@ export default function ShopModal({
                         className="opacity-75 grayscale contrast-125"
                       />
                     </div>
-                    <span className="absolute -top-1 -right-1 text-2xl drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]">
-                      🔒
-                    </span>
                   </div>
 
                   <h2 className="font-press-start text-sm sm:text-base text-[#ffe272] tracking-wider uppercase mb-2">
@@ -596,7 +592,7 @@ export default function ShopModal({
                     onClick={handleSelectPokemonTab}
                     className="cursor-pointer px-6 py-2.5 rounded-xl bg-[#ffe272] hover:bg-[#fff08a] text-[#381a07] font-press-start text-xs uppercase font-black border-2 border-[#d4a82a] shadow-[0_4px_0_#996f08] active:translate-y-0.5 transition-transform"
                   >
-                    🛒 RECRUIT EEVEE IN MARKET (1,200 🪙)
+                    RECRUIT EEVEE IN MARKET (1,200 COINS)
                   </button>
                 </div>
               ) : (
@@ -651,7 +647,7 @@ export default function ShopModal({
 
                     <div className="flex items-center gap-2">
                       <span className="text-[9px] sm:text-[10px] font-mono font-bold bg-[#14532d]/60 text-[#86efac] border border-[#22c55e]/40 px-2.5 py-1 rounded-full uppercase">
-                        💎 GEMSTONE CHAMBER ACTIVE
+                        GEMSTONE CHAMBER ACTIVE
                       </span>
                     </div>
                   </div>
@@ -659,7 +655,7 @@ export default function ShopModal({
                   {/* Section Title */}
                   <div className="flex items-center gap-2 sm:gap-3 bg-[#241106] px-3.5 py-1.5 rounded-xl border border-[#451f0b]">
                     <span className="text-[10px] sm:text-xs font-press-start text-[#ffe272] tracking-wider uppercase">
-                      💎 AVAILABLE EVOLUTION FORMS & GEMSTONE CATALYSTS
+                      AVAILABLE EVOLUTION FORMS & GEMSTONE CATALYSTS
                     </span>
                     <div className="flex-1 h-[2px] bg-gradient-to-r from-[#ffe272]/30 to-transparent" />
                   </div>
@@ -786,7 +782,7 @@ export default function ShopModal({
 
                 {/* Arrow */}
                 <div className="text-[#ffe272] font-black text-xl animate-pulse">
-                  ➔
+                  &rarr;
                 </div>
 
                 {/* Evolved Form */}

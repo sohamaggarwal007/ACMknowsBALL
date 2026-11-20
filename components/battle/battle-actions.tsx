@@ -96,7 +96,7 @@ export function BattleActions({
             </div>
             {earnedXP ? (
               <div className="text-xs sm:text-sm font-black text-[#38bdf8] animate-pulse">
-                +{earnedXP} EXP GAINED! {leveledUp ? `🎉 LEVEL UP! Reached LV. ${newLevel}!` : ""}
+                +{earnedXP} EXP GAINED! {leveledUp ? `LEVEL UP! Reached LV. ${newLevel}!` : ""}
               </div>
             ) : null}
           </div>
@@ -116,8 +116,7 @@ export function BattleActions({
           <div className="grid grid-cols-2 gap-2">
             {moves.map((m, idx) => {
               const maxPp = Number(m.pp || 30);
-              const curPp = m.current_pp != null ? Number(m.current_pp) : maxPp;
-              const noPP = curPp <= 0;
+              const curPp = maxPp;
               const isSelected = selectedMoveName === m.name || myUserSelectedMoveName === m.name;
 
               // Calculate real-time estimated inflicted damage against opponent
@@ -144,14 +143,12 @@ export function BattleActions({
                 <button
                   key={m.name + idx}
                   type="button"
-                  disabled={isLockedIn || myReady || noPP || isResolvingTurn || isForcedSwitchPhase}
+                  disabled={isLockedIn || myReady || isResolvingTurn || isForcedSwitchPhase}
                   onClick={() => onSelectMove(m)}
                   className={`
                     cursor-pointer p-2.5 border-[3px] text-left flex flex-col justify-between transition-all select-none
                     ${
-                      noPP
-                        ? "bg-[#64748b] border-black text-gray-400 opacity-60 cursor-not-allowed shadow-none"
-                        : isSelected
+                      isSelected
                         ? "bg-[#fde047] border-black text-black shadow-[1px_1px_0_#000] translate-x-0.5 translate-y-0.5"
                         : myReady || isResolvingTurn || isForcedSwitchPhase
                         ? "bg-gray-200 border-gray-400 text-gray-500 opacity-60 cursor-not-allowed shadow-none"
@@ -200,8 +197,8 @@ export function BattleActions({
 
                   <div className="flex justify-between items-center text-[8px] font-bold text-gray-700 mt-1">
                     <span>ACC {m.accuracy}%</span>
-                    <span className={noPP ? "text-red-600 font-black bg-red-50 px-1 rounded border border-red-300" : "font-mono font-bold"}>
-                      {noPP ? "0 PP (EMPTY)" : `PP ${curPp}/${maxPp}`}
+                    <span className="font-mono font-bold">
+                      PP {curPp}/{maxPp}
                     </span>
                   </div>
                 </button>
@@ -213,7 +210,7 @@ export function BattleActions({
           <div className="pt-1 flex items-center justify-between border-t border-black/40">
             <span className="text-[9px] font-bold text-[#ffe272] uppercase tracking-wider">
               {selectedActionType === "SWITCH"
-                ? "✓ SWITCHING POKÉMON"
+                ? "SWITCHING POKÉMON"
                 : "STRATEGY:"}
             </span>
 
@@ -230,7 +227,7 @@ export function BattleActions({
                 }
               `}
             >
-              🔄 POKÉMON / SWITCH
+              POKÉMON / SWITCH
             </button>
           </div>
         </div>

@@ -98,7 +98,7 @@ export default function ShopEeveeEvolutionCard({
       <div className="w-full mt-2">
         {!hasEevee ? (
           <div className="w-full py-2 px-2 rounded-xl bg-[#231208] border border-[#170b04] text-center font-press-start text-[9px] text-[#8c7464] tracking-wider uppercase cursor-not-allowed">
-            🔒 REQUIRES EEVEE
+            REQUIRES EEVEE
           </div>
         ) : !canAfford ? (
           <div className="w-full py-2 px-2 rounded-xl bg-[#3f1915]/80 border border-[#7f1d1d] text-center font-press-start text-[8px] sm:text-[9px] text-[#fca5a5] tracking-wider uppercase">
@@ -111,8 +111,7 @@ export default function ShopEeveeEvolutionCard({
             onClick={() => onEvolve(evolution)}
             className="cursor-pointer w-full py-2 px-2 rounded-xl bg-[#15803d] hover:bg-[#16a34a] active:translate-y-0.5 border-2 border-[#166534] text-center font-press-start text-[9px] sm:text-[10px] text-white tracking-wider uppercase shadow-[0_3px_0_#052e16] transition-all flex items-center justify-center gap-1.5 disabled:opacity-50"
           >
-            <span>✨</span>
-            <span>{isEvolving ? "EVOLVING..." : `EVOLVE (${price.toLocaleString()} 🪙)`}</span>
+            <span>{isEvolving ? "EVOLVING..." : `EVOLVE (${price.toLocaleString()} COINS)`}</span>
           </button>
         )}
       </div>

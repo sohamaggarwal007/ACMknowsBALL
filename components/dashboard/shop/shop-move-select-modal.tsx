@@ -152,7 +152,19 @@ export default function ShopMoveSelectModal({
                         : "border-[#6b3512] bg-[#1a0b03] text-transparent"
                     }`}
                   >
-                    ✓
+                    {isSelected && (
+                      <svg
+                        className="w-3 h-3 text-black"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="4"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    )}
                   </div>
 
                   <div className="min-w-0">

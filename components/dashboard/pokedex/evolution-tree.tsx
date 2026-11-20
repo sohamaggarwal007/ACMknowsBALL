@@ -168,7 +168,7 @@ function EvolutionConnector({
   if (!requirement) {
     return (
       <div className="flex flex-col items-center justify-center px-1 text-[#ffe272]/70 font-black">
-        <span className="hidden sm:inline text-lg">➔</span>
+        <span className="hidden sm:inline text-lg">&rarr;</span>
         <span className="sm:hidden text-lg">↓</span>
       </div>
     );
@@ -182,7 +182,6 @@ function EvolutionConnector({
       {/* Condition Badge */}
       {isItem ? (
         <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#581c87]/80 border border-[#a855f7] shadow-sm">
-          <span className="text-xs">💎</span>
           {requirement.required_item?.sprite_url && (
             <ItemSprite
               itemName={requirement.required_item.sprite_url}
@@ -196,7 +195,6 @@ function EvolutionConnector({
         </div>
       ) : isLevel ? (
         <div className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#065f46]/80 border border-[#10b981] shadow-sm">
-          <span className="text-xs">⚡</span>
           <span className="font-mono text-[9px] sm:text-[10px] font-black text-[#d1fae5] tracking-tight uppercase">
             LEVEL {requirement.condition_value || "Up"}
           </span>
@@ -208,7 +206,7 @@ function EvolutionConnector({
       )}
 
       {/* Direction Arrow */}
-      <span className="hidden sm:inline text-[#ffe272] text-sm font-bold">➔</span>
+      <span className="hidden sm:inline text-[#ffe272] text-sm font-bold">&rarr;</span>
       <span className="sm:hidden text-[#ffe272] text-sm font-bold">↓</span>
     </div>
   );
