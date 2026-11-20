@@ -101,32 +101,32 @@ export const BAG_ITEM_CATEGORY_CONFIG: Record<
 > = {
   potion: {
     label: "HEALING",
-    icon: "💊",
+    icon: "",
     badgeStyle: "bg-[#064e3b] text-[#6ee7b7] border-[#10b981]",
   },
   revive: {
     label: "REVIVE",
-    icon: "✨",
+    icon: "",
     badgeStyle: "bg-[#78350f] text-[#fde047] border-[#eab308]",
   },
   ether: {
     label: "ETHER",
-    icon: "🧪",
+    icon: "",
     badgeStyle: "bg-[#0c4a6e] text-[#7dd3fc] border-[#0284c7]",
   },
   evolution_stone: {
     label: "EVOLUTION",
-    icon: "💎",
+    icon: "",
     badgeStyle: "bg-[#581c87] text-[#e9d5ff] border-[#a855f7]",
   },
   stone: {
     label: "EVOLUTION",
-    icon: "💎",
+    icon: "",
     badgeStyle: "bg-[#581c87] text-[#e9d5ff] border-[#a855f7]",
   },
   tm: {
     label: "TM MOVES",
-    icon: "💿",
+    icon: "",
     badgeStyle: "bg-[#312e81] text-[#c7d2fe] border-[#6366f1]",
   },
 };

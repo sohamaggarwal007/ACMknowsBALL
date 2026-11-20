@@ -94,7 +94,7 @@ export default function BagModal({
             {/* Bag Badge */}
             <div className="flex items-center gap-1.5 bg-[#311709] px-3 py-1.5 rounded-xl border-2 border-[#200e04] shadow-[inset_0_2px_4px_rgba(0,0,0,0.6)]">
               <span className="font-press-start text-xs sm:text-sm text-[#86efac] tracking-wider uppercase">
-                🎒 TRAINER BAG
+                TRAINER BAG
               </span>
             </div>
 
@@ -201,7 +201,7 @@ export default function BagModal({
           candidate={evolvingPokemon.evolutionCandidate}
           onEvolutionComplete={(name) => {
             setEvolvingPokemon(null);
-            showToast(`🎉 Congratulations! Your Pokémon evolved into ${name}!`);
+            showToast(`Congratulations! Your Pokémon evolved into ${name}!`);
             loadInventory();
             if (onInventoryChanged) onInventoryChanged();
           }}

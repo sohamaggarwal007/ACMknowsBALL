@@ -177,7 +177,7 @@ export default function PokedexModal({
             {/* Search Input */}
             <div className="relative flex-1 min-w-[200px]">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-[#ffe272]">
-                🔍
+                
               </span>
               <input
                 type="text"
@@ -420,7 +420,7 @@ export default function PokedexModal({
                         </span>
                         {selectedPokemon.isstarter && (
                           <span className="text-[9px] bg-[#065f46] text-[#6ee7b7] border border-[#10b981] px-2 py-0.5 rounded-full font-black">
-                            🌟 STARTER SPECIES
+                            STARTER SPECIES
                           </span>
                         )}
                         {selectedPokemon.evolves_from && (
@@ -476,9 +476,9 @@ export default function PokedexModal({
                 <div className="flex items-center gap-2 mb-3 border-b-2 border-[#381807] pb-2 flex-wrap">
                   {(
                     [
-                      { key: "attacks", label: "⚔️ ATTACKS & MOVES", count: selectedPokemon.all_attacks.length },
-                      { key: "evolutions", label: "🧬 EVOLUTION CHAIN", count: null },
-                      { key: "stats", label: "📊 BASE STATS", count: `BST ${selectedPokemon.total_stats}` },
+                      { key: "attacks", label: "ATTACKS & MOVES", count: selectedPokemon.all_attacks.length },
+                      { key: "evolutions", label: "EVOLUTION CHAIN", count: null },
+                      { key: "stats", label: "BASE STATS", count: `BST ${selectedPokemon.total_stats}` },
                     ] as const
                   ).map((tab) => (
                     <button

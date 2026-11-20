@@ -250,7 +250,7 @@ export default function BetModal({
           {activeBattle?.active && activeBattle.roomId ? (
             <div className="py-4 flex flex-col items-center gap-3">
               <div className="w-full rounded-2xl border-[3px] border-[#ffe272] bg-[#7f1d1d]/90 p-4 text-center shadow-lg">
-                <span className="text-2xl animate-bounce block">⚔️</span>
+                
                 <h3 className="text-sm font-black text-[#ffe272] uppercase tracking-wider mt-1">
                   Active Match in Progress!
                 </h3>

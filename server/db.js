@@ -105,12 +105,12 @@ export async function persistBattlePokemonStats(battleState) {
       if (Array.isArray(poke.moves)) {
         for (const m of poke.moves) {
           const slot = Number(m.slot);
-          const curPp = m.current_pp != null ? Number(m.current_pp) : null;
-          if (curPp != null && slot >= 1 && slot <= 4) {
+          const maxPp = Number(m.pp || m.attacks?.pp || 30);
+          if (slot >= 1 && slot <= 4) {
             promises.push(
               supabase
                 .from("user_pokemon_moves")
-                .update({ current_pp: Math.max(0, curPp) })
+                .update({ current_pp: maxPp })
                 .eq("user_pokemon_id", userPokeId)
                 .eq("slot", slot)
             );

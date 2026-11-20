@@ -48,7 +48,7 @@ export function BattleBenchDrawer({
                 timeLeft <= 5 ? "bg-red-500 text-white animate-pulse" : "bg-[#ffe272] text-black"
               }`}
             >
-              ⏳ {timeLeft}s
+              {timeLeft}s
             </span>
             {!isForcedSwitch && (
               <button
@@ -158,7 +158,7 @@ export function BattleBenchDrawer({
         {/* Footer info */}
         <div className="text-[9px] font-bold text-gray-500 text-center">
           {isForcedSwitch
-            ? "⚠️ If the timer runs out, the next conscious Pokémon will be deployed automatically."
+            ? "If the timer runs out, the next conscious Pokémon will be deployed automatically."
             : "Tip: Switching allows you to bring in a type advantage before your opponent strikes!"}
         </div>
       </div>

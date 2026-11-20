@@ -109,3 +109,51 @@ export async function getLeaderboardUsers(
     score: Number(user.score ?? 0),
   }));
 }
+
+export async function getUserRank(
+  supabase: SupabaseClient,
+  userId: string
+) {
+  const { data: user, error: userErr } = await supabase
+    .from("users")
+    .select("id, game_tag, score, created_at")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (userErr || !user) {
+    return null;
+  }
+
+  const userScore = Number(user.score ?? 0);
+  const userCreatedAt = user.created_at;
+
+  // Count players with strictly higher score
+  const { count: higherScoreCount } = await supabase
+    .from("users")
+    .select("id", { count: "exact", head: true })
+    .gt("score", userScore);
+
+  // For tie-breaking with equal score, count players who joined earlier
+  let tieCount = 0;
+  if (userCreatedAt) {
+    const { count } = await supabase
+      .from("users")
+      .select("id", { count: "exact", head: true })
+      .eq("score", userScore)
+      .lt("created_at", userCreatedAt);
+    tieCount = count ?? 0;
+  }
+
+  const rank = (higherScoreCount ?? 0) + tieCount + 1;
+
+  const { count: totalUsers } = await supabase
+    .from("users")
+    .select("id", { count: "exact", head: true });
+
+  return {
+    rank,
+    totalUsers: totalUsers ?? rank,
+    score: userScore,
+    game_tag: user.game_tag ?? "---",
+  };
+}

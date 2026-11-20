@@ -86,6 +86,12 @@ export default function LandingScreen() {
   const [playerProfile, setPlayerProfile] = useState<PlayerProfile | null>(null);
   const [activeBattle, setActiveBattle] = useState<ActiveBattleInfo | null>(null);
   const [leaders, setLeaders] = useState<LeaderEntry[]>([]);
+  const [userRank, setUserRank] = useState<{
+    rank: number;
+    score: number;
+    game_tag?: string;
+    totalUsers?: number;
+  } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [isBetModalOpen, setIsBetModalOpen] = useState(false);
@@ -219,6 +225,23 @@ export default function LandingScreen() {
     };
   }, [checkUserStatus, checkActiveBattle]);
 
+  // Guard against browser Back button navigating back into completed battle pages
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    window.history.replaceState(null, "", "/dashboard");
+
+    const onPopState = () => {
+      if (window.location.pathname.includes("battle")) {
+        router.replace("/dashboard");
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => {
+      window.removeEventListener("popstate", onPopState);
+    };
+  }, [router]);
+
   // Fetch leaderboard from backend API
   useEffect(() => {
     let isCancelled = false;
@@ -233,12 +256,34 @@ export default function LandingScreen() {
 
         const leaderList: LeaderEntry[] = json.data?.leaders ?? json.leaders ?? [];
         setLeaders(leaderList);
+
+        if (json.data?.userRank || json.userRank) {
+          setUserRank(json.data?.userRank || json.userRank);
+        }
+      } catch {
+        // Ignored
+      }
+    }
+
+    async function fetchUserRank() {
+      try {
+        const res = await fetch("/api/leaderboard/rank");
+        if (!res.ok) return;
+
+        const json = await res.json();
+        if (isCancelled) return;
+
+        const data = json.data ?? json;
+        if (data?.rank) {
+          setUserRank(data);
+        }
       } catch {
         // Ignored
       }
     }
 
     fetchLeaderboard();
+    fetchUserRank();
 
     // Check mini-boss progress to hide button if all 3 bosses are conquered
     fetch("/api/mini-boss/status")
@@ -332,6 +377,11 @@ export default function LandingScreen() {
               <span className="text-[#ffe272]">
                 {displayCoins === undefined ? "---" : displayCoins.toLocaleString()}
               </span>
+              {userRank?.rank != null && (
+                <span className="ml-2.5 px-1.5 py-0.5 rounded-md bg-black/40 border border-[#b45309] text-[10px] font-black text-[#fef08a] inline-block">
+                  RANK #{userRank.rank}
+                </span>
+              )}
             </span>
           </div>
 
@@ -356,7 +406,7 @@ export default function LandingScreen() {
             {activeBattle?.active && activeBattle.roomId && (
               <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-2.5 bg-[#7f1d1d]/95 border-2 border-[#ffe272] rounded-2xl px-3.5 py-2 shadow-[0_4px_0_#450a0a,0_10px_20px_rgba(0,0,0,0.6)] animate-pulse">
                 <div className="flex items-center gap-2.5 truncate">
-                  <span className="text-xl animate-bounce shrink-0">⚔️</span>
+                  
                   <div className="text-left truncate">
                     <h3 className="text-[11px] sm:text-xs font-black text-[#ffe272] uppercase tracking-wider truncate">
                       BATTLE IN PROGRESS!
@@ -396,7 +446,11 @@ export default function LandingScreen() {
         </div>
 
         {/* Leaderboard */}
-        <Leaderboard leaders={leaders} />
+        <Leaderboard
+          leaders={leaders}
+          userRank={userRank}
+          currentGameTag={playerProfile?.game_tag}
+        />
 
         {/* Three Floating Platforms with Player's Real Team Pokémon */}
         {(() => {
@@ -409,9 +463,12 @@ export default function LandingScreen() {
                   {playerProfile?.team?.[1]?.pokemon ? (
                     <div
                       onClick={canPet ? handlePetPokemon : undefined}
-                      className={`min-h-[140px] sm:min-h-[168px] w-32 sm:w-40 flex flex-col items-center justify-end pb-1 select-none ${canPet ? "cursor-pointer pointer-events-auto" : "pointer-events-none"
+                      className={`w-32 sm:w-40 flex flex-col items-center justify-end select-none ${canPet ? "cursor-pointer pointer-events-auto" : "pointer-events-none"
                         }`}
                     >
+                      <div className="mb-1.5">
+                        {renderPokemonPlatformBadge(playerProfile.team[1])}
+                      </div>
                       <PokemonSprite
                         pokemonId={getMemberSpriteId(playerProfile.team[1])}
                         src={getPokemonSpriteUrl(getMemberSpriteId(playerProfile.team[1]))}
@@ -420,7 +477,6 @@ export default function LandingScreen() {
                         scaleByHeight={true}
                         className="drop-shadow-[0_6px_6px_rgba(0,0,0,0.6)]"
                       />
-                      {renderPokemonPlatformBadge(playerProfile.team[1])}
                     </div>
                   ) : (
                     <div className="h-32 w-32 sm:h-36 sm:w-40 rounded-2xl border-2 border-dashed border-[#fef3c7]/40 bg-black/10" />
@@ -431,30 +487,32 @@ export default function LandingScreen() {
               </div>
 
               {/* Platform 2 (Center: Active / Lead Pokémon slot 1) */}
-              <div className="flex flex-col items-center -translate-y-4">
-                <div className="animate-float-delayed flex flex-col items-center">
+              <div className="flex flex-col items-center">
+                <div className="animate-float flex flex-col items-center">
                   {playerProfile?.team?.[0]?.pokemon ? (
                     <div
                       onClick={canPet ? handlePetPokemon : undefined}
-                      className={`min-h-[155px] sm:min-h-[185px] w-36 sm:w-48 flex flex-col items-center justify-end pb-1 select-none ${canPet ? "cursor-pointer pointer-events-auto" : "pointer-events-none"
+                      className={`w-32 sm:w-40 flex flex-col items-center justify-end select-none ${canPet ? "cursor-pointer pointer-events-auto" : "pointer-events-none"
                         }`}
                     >
+                      <div className="mb-1.5">
+                        {renderPokemonPlatformBadge(playerProfile.team[0])}
+                      </div>
                       <PokemonSprite
                         pokemonId={getMemberSpriteId(playerProfile.team[0])}
                         src={getPokemonSpriteUrl(getMemberSpriteId(playerProfile.team[0]))}
                         name={getMemberDisplayName(playerProfile.team[0])}
-                        size={112}
+                        size={96}
                         scaleByHeight={true}
-                        className="drop-shadow-[0_8px_8px_rgba(0,0,0,0.7)]"
+                        className="drop-shadow-[0_6px_6px_rgba(0,0,0,0.6)]"
                       />
-                      {renderPokemonPlatformBadge(playerProfile.team[0])}
                     </div>
                   ) : (
-                    <div className="h-36 w-36 sm:h-44 sm:w-48 rounded-2xl border-2 border-dashed border-[#fef3c7]/50 bg-black/15" />
+                    <div className="h-32 w-32 sm:h-36 sm:w-40 rounded-2xl border-2 border-dashed border-[#fef3c7]/50 bg-black/15" />
                   )}
-                  <div className="-mt-4 h-8 w-36 sm:w-48 rounded-[50%] border-2 border-[#be123c] bg-[#f43f5e] shadow-[0_7px_0_#881337]" />
+                  <div className="-mt-3 h-7 w-32 sm:w-40 rounded-[50%] border-2 border-[#be123c] bg-[#f43f5e] shadow-[0_6px_0_#881337]" />
                 </div>
-                <div className="animate-shadow-scale mt-3 h-3.5 w-32 sm:w-44 rounded-[50%] bg-black/45 blur-[1px]" />
+                <div className="animate-shadow-scale mt-2 h-3 w-28 sm:w-36 rounded-[50%] bg-black/40 blur-[1px]" />
               </div>
 
               {/* Platform 3 (Right: team slot 3) */}
@@ -463,9 +521,12 @@ export default function LandingScreen() {
                   {playerProfile?.team?.[2]?.pokemon ? (
                     <div
                       onClick={canPet ? handlePetPokemon : undefined}
-                      className={`min-h-[140px] sm:min-h-[168px] w-32 sm:w-40 flex flex-col items-center justify-end pb-1 select-none ${canPet ? "cursor-pointer pointer-events-auto" : "pointer-events-none"
+                      className={`w-32 sm:w-40 flex flex-col items-center justify-end select-none ${canPet ? "cursor-pointer pointer-events-auto" : "pointer-events-none"
                         }`}
                     >
+                      <div className="mb-1.5">
+                        {renderPokemonPlatformBadge(playerProfile.team[2])}
+                      </div>
                       <PokemonSprite
                         pokemonId={getMemberSpriteId(playerProfile.team[2])}
                         src={getPokemonSpriteUrl(getMemberSpriteId(playerProfile.team[2]))}
@@ -474,7 +535,6 @@ export default function LandingScreen() {
                         scaleByHeight={true}
                         className="drop-shadow-[0_6px_6px_rgba(0,0,0,0.6)]"
                       />
-                      {renderPokemonPlatformBadge(playerProfile.team[2])}
                     </div>
                   ) : (
                     <div className="h-32 w-32 sm:h-36 sm:w-40 rounded-2xl border-2 border-dashed border-[#fef3c7]/40 bg-black/10" />
@@ -561,19 +621,17 @@ export default function LandingScreen() {
 
           {/* Right Controls: MINI BOSS & BOSS (MEWTWO) Buttons */}
           <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 pointer-events-auto">
-            {!miniBossCompleted && (
-              <PixelButton
-                variant="yellow"
-                size="lg"
-                onClick={() => {
-                  sfx.playTabClick();
-                  router.push("/mini_boss_battle");
-                }}
-                className="!min-w-[120px] sm:!min-w-[140px] shadow-[0_4px_0_#b45309] cursor-pointer"
-              >
-                MINI BOSS
-              </PixelButton>
-            )}
+            <PixelButton
+              variant="yellow"
+              size="lg"
+              onClick={() => {
+                sfx.playTabClick();
+                router.push("/mini_boss_battle");
+              }}
+              className="!min-w-[120px] sm:!min-w-[140px] shadow-[0_4px_0_#b45309] cursor-pointer"
+            >
+              MINI BOSS
+            </PixelButton>
 
             <PixelButton
               variant="magenta"

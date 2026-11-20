@@ -124,17 +124,17 @@ export const MOVE_CATEGORY_CONFIG: Record<
 > = {
   physical: {
     label: "PHYSICAL",
-    icon: "💥",
+    icon: "",
     style: "bg-[#7f1d1d] text-[#fca5a5] border-[#ef4444]",
   },
   special: {
     label: "SPECIAL",
-    icon: "✨",
+    icon: "",
     style: "bg-[#1e3a8a] text-[#93c5fd] border-[#3b82f6]",
   },
   status: {
     label: "STATUS",
-    icon: "🛡️",
+    icon: "",
     style: "bg-[#365314] text-[#bef264] border-[#84cc16]",
   },
 };

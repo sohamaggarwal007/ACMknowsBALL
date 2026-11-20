@@ -101,7 +101,7 @@ export default function EvolutionModal({
 
           {/* Arrow */}
           <div className="text-[#ffe272] font-black text-xl animate-pulse">
-            ➔
+            ->
           </div>
 
           {/* Evolved Form */}

@@ -152,7 +152,7 @@ export default function ShopMoveSelectModal({
                         : "border-[#6b3512] bg-[#1a0b03] text-transparent"
                     }`}
                   >
-                    ✓
+                    SELECTED
                   </div>
 
                   <div className="min-w-0">

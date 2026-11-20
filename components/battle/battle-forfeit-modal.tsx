@@ -31,7 +31,7 @@ export function BattleForfeitModal({
 
         {/* Modal Inner Content */}
         <div className="rounded-2xl border-2 border-[#8b4513] bg-linear-to-b from-[#8f4e20] to-[#6a3411] p-5 text-center pt-6 space-y-4">
-          <span className="text-3xl animate-bounce block">🏳️</span>
+          <span className="text-sm font-black text-red-400 uppercase tracking-widest block">FORFEIT</span>
           <div>
             <h2 className="text-lg font-black tracking-wider text-[#ffe272] uppercase drop-shadow-[2px_2px_0_#3e1d08]">
               FORFEIT BATTLE?

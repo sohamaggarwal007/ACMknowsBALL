@@ -536,7 +536,7 @@ export async function getUserTeam(
 		const userMoves = movesByUpId[row.id] || [];
 		const formattedMoves: UserPokemonMove[] = userMoves.map((m: any) => {
 			const maxPp = Number(m.attacks?.pp ?? m.pp ?? 30);
-			const currentPp = m.current_pp != null ? Number(m.current_pp) : maxPp;
+			const currentPp = maxPp;
 			return {
 				attack_id: m.attack_id,
 				slot: m.slot,
@@ -700,7 +700,7 @@ export async function getUserDeck(
 		const userMoves = movesByUpId[row.id] || [];
 		const formattedMoves: UserPokemonMove[] = userMoves.map((m: any) => {
 			const maxPp = Number(m.attacks?.pp ?? m.pp ?? 30);
-			const currentPp = m.current_pp != null ? Number(m.current_pp) : maxPp;
+			const currentPp = maxPp;
 			return {
 				attack_id: m.attack_id,
 				slot: m.slot,

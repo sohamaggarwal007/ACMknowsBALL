@@ -45,7 +45,7 @@ export function BattleHeader({
         <span className="text-gray-500 font-bold">|</span>
         {oppDisconnected ? (
           <span className="text-xs font-black font-mono tracking-wider text-[#ef4444] animate-pulse">
-            ⏳ CLAIM WIN: {disconnectTimeLeft}s
+            CLAIM WIN: {disconnectTimeLeft}s
           </span>
         ) : (
           <span
@@ -53,7 +53,7 @@ export function BattleHeader({
               timeLeft <= 5 ? "text-[#ef4444] animate-pulse" : "text-[#4ade80]"
             }`}
           >
-            ⏳ {timeLeft}s
+            {timeLeft}s
           </span>
         )}
       </div>
@@ -75,15 +75,15 @@ export function BattleHeader({
           }`}
         >
           {oppDisconnected
-            ? `⚠️ OPPONENT DISCONNECTED (WAITING ${disconnectTimeLeft}s)`
+            ? `OPPONENT DISCONNECTED (WAITING ${disconnectTimeLeft}s)`
             : isForcedSwitch
-            ? "⚠️ SELECT REPLACEMENT"
+            ? "SELECT REPLACEMENT"
             : oppNeedsForcedSwitch
             ? "ENEMY FAINTED! OPPONENT CHOOSING REPLACEMENT..."
             : isResolvingTurn
-            ? "⚔️ RESOLVING ROUND..."
+            ? "RESOLVING ROUND..."
             : myReady
-            ? "✓ LOCKED IN"
+            ? "LOCKED IN"
             : "SELECT ATTACK OR SWITCH"}
         </span>
       </div>

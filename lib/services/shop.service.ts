@@ -1077,7 +1077,7 @@ export async function getUserInventory(supabase: SupabaseClient, userId: string)
     const rawMoves = movesByUpId[p.id] || [];
     const moves = rawMoves.map((m: any) => {
       const maxPp = Number(m.attacks?.pp ?? m.pp ?? 20);
-      const curPp = m.current_pp != null ? Number(m.current_pp) : maxPp;
+      const curPp = maxPp;
       return {
         attack_id: m.attack_id,
         slot: m.slot,

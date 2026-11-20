@@ -116,7 +116,7 @@ export default function BattleArenaPage() {
   const handleReturnToDashboard = () => {
     clearAnimTimeouts();
     disconnectSocket();
-    window.location.href = "/dashboard";
+    window.location.replace("/dashboard");
   };
 
   // 1. Fetch current user and initial match state
@@ -568,8 +568,6 @@ export default function BattleArenaPage() {
   const handleSelectMove = (move: BattleMove) => {
     if (!battleState || battleState.status !== "ACTIVE" || isResolvingTurn || battleState.phase !== "SELECTION") return;
     if (isLockedIn) return;
-    const currentPP = move.current_pp != null ? move.current_pp : (move.pp ?? 30);
-    if (currentPP <= 0) return;
 
     setIsLockedIn(true);
     setSelectedMoveName(move.name);

@@ -115,8 +115,9 @@ export default function MiniBossBattlePage() {
   // Arena & Selection State
   const [selectedBossId, setSelectedBossId] = useState<"articuno" | "zapdos" | "moltres">("articuno");
   const [unlockedStage, setUnlockedStage] = useState<number>(1);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isInBattle, setIsInBattle] = useState<boolean>(false);
 
   // Battle session state
   const [team, setTeam] = useState<TeamMember[]>([]);
@@ -162,7 +163,7 @@ export default function MiniBossBattlePage() {
     equippedMoves: any[];
   }
   const [pendingMoveLearns, setPendingMoveLearns] = useState<PendingMoveLearn[]>([]);
-  const [nextActionAfterMoves, setNextActionAfterMoves] = useState<"next" | "retry" | "dashboard" | null>(null);
+  const [nextActionAfterMoves, setNextActionAfterMoves] = useState<"next" | "retry" | "dashboard" | "boss_select" | null>(null);
 
   const currentBoss = BOSS_LIST.find((b) => b.id === selectedBossId) || BOSS_LIST[0];
   const activePokemon = team[activeIdx];
@@ -192,42 +193,52 @@ export default function MiniBossBattlePage() {
     return list;
   };
 
-  // Load user progress and initial battle fresh on every mount
+  const [defeatedBosses, setDefeatedBosses] = useState<string[]>([]);
+  const [autoRedirectTimer, setAutoRedirectTimer] = useState<number | null>(null);
+
   useEffect(() => {
-    async function loadStatusAndInit() {
+    if (autoRedirectTimer === null) return;
+    if (autoRedirectTimer <= 0) {
+      window.location.replace("/dashboard");
+      return;
+    }
+    const interval = setInterval(() => {
+      setAutoRedirectTimer((prev) => (prev !== null && prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [autoRedirectTimer]);
+
+  // Load user progress
+  useEffect(() => {
+    async function loadStatus() {
       try {
-        setLoading(true);
-        let unlocked = 1;
         const stRes = await fetch("/api/mini-boss/status");
         if (stRes.ok) {
           const stJson = await stRes.json();
-          unlocked = Number(stJson.data?.unlockedStage || stJson.unlockedStage || 1);
+          const def = stJson.data?.defeatedBosses || stJson.defeatedBosses || [];
+          setDefeatedBosses(def);
+          const unlocked = Number(stJson.data?.unlockedStage || stJson.unlockedStage || 1);
           setUnlockedStage(unlocked);
         }
-
-        // If player has conquered all 3 mini bosses, arena is completed
-        if (unlocked >= 4) {
-          setUnlockedStage(4);
-          setLoading(false);
-          return;
-        }
-
-        // Player must fight their current active mini boss (cannot fight previous ones)
-        const targetBoss: "articuno" | "zapdos" | "moltres" =
-          unlocked === 1 ? "articuno" : unlocked === 2 ? "zapdos" : "moltres";
-
-        await startBattle(targetBoss);
-      } catch (err: any) {
-        setErrorMessage(err?.message || "Failed to load mini boss arena.");
-      } finally {
-        setLoading(false);
+      } catch {
+        // Ignored
       }
     }
-    loadStatusAndInit();
+    loadStatus();
+
+    const handlePopState = () => {
+      window.location.replace("/dashboard");
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+    };
   }, []);
 
   const startBattle = async (bossId: "articuno" | "zapdos" | "moltres") => {
     try {
+      setSelectedBossId(bossId);
+      setIsInBattle(true);
       setLoading(true);
       setErrorMessage(null);
       setGameOver(null);
@@ -241,18 +252,18 @@ export default function MiniBossBattlePage() {
       setShowEvolutionModal(false);
       setPendingMoveLearns([]);
       setNextActionAfterMoves(null);
-      setSelectedBossId(bossId);
 
       const res = await fetch("/api/mini-boss/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ bossId }),
       });
-
       const json = await res.json();
-      if (!res.ok || !json.data?.success) {
-        const msg = json.error || json.data?.error || "Could not start battle.";
-        throw new Error(msg);
+
+      if (!res.ok || !json.data?.session) {
+        setErrorMessage(json.error || json.data?.error || "Failed to start mini boss battle.");
+        setIsInBattle(false);
+        return;
       }
 
       const s = json.data.session;
@@ -285,7 +296,7 @@ export default function MiniBossBattlePage() {
     if (turn !== "player" || gameOver || !activePokemon) return;
 
     const move = activePokemon.moves[moveIndex];
-    if (!move || move.current_pp <= 0) return;
+    if (!move) return;
 
     setTurn("boss");
     setAnimState("player-attack");
@@ -348,7 +359,11 @@ export default function MiniBossBattlePage() {
                 ? "MOLTRES DEFEATED! ALL MINI-BOSSES CONQUERED!"
                 : `${currentBoss.name} DEFEATED!`
             );
+            setDefeatedBosses((prev) => Array.from(new Set([...prev, currentBoss.id])));
             setShowSummaryModal(true);
+            if (!data.progression?.some((p: any) => p.evolution?.isEligible)) {
+              setAutoRedirectTimer(5);
+            }
           }, 800);
           return;
         }
@@ -378,23 +393,13 @@ export default function MiniBossBattlePage() {
                   setGameOver("DEFEAT");
                   setIsWinner(false);
                   setCoinReward(0);
-                  if (data.progression) {
-                    setTeamProgression(data.progression);
-                    setSummaryProgression({ teamProgression: data.progression, earnedXP: data.earnedXP || 175 });
-                    const evoCandidate = data.progression.find(
-                      (p: any) => p.evolution?.isEligible && p.evolution?.candidates?.length > 0
-                    );
-                    if (evoCandidate) setPendingEvolution(evoCandidate);
-
-                    const moveLearns = extractMoveReplacements(data.progression, data.team || team);
-                    if (moveLearns.length > 0) {
-                      setPendingMoveLearns(moveLearns);
-                    }
-                  }
+                  setTeamProgression([]);
+                  setSummaryProgression(null);
                   setAnimState("none");
-                  const earned = data.earnedXP || data.rewards?.xp || 175;
-                  setBattleMessage(`Team fainted! Earned +${earned} XP!`);
+                  setBattleMessage("Your team fainted! Train your Pokémon and try again!");
                   setShowSummaryModal(true);
+                  setAutoRedirectTimer(5);
+                  setAutoRedirectTimer(5);
                 }, 600);
               } else if (data.needsSwitch) {
                 setTimeout(() => {
@@ -464,23 +469,12 @@ export default function MiniBossBattlePage() {
                 setGameOver("DEFEAT");
                 setIsWinner(false);
                 setCoinReward(0);
-                if (data.progression) {
-                  setTeamProgression(data.progression);
-                  setSummaryProgression({ teamProgression: data.progression, earnedXP: data.earnedXP || 175 });
-                  const evoCandidate = data.progression.find(
-                    (p: any) => p.evolution?.isEligible && p.evolution?.candidates?.length > 0
-                  );
-                  if (evoCandidate) setPendingEvolution(evoCandidate);
-
-                  const moveLearns = extractMoveReplacements(data.progression, data.team || team);
-                  if (moveLearns.length > 0) {
-                    setPendingMoveLearns(moveLearns);
-                  }
-                }
+                setTeamProgression([]);
+                setSummaryProgression(null);
                 setAnimState("none");
-                const earned = data.earnedXP || data.rewards?.xp || 175;
-                setBattleMessage(`Team fainted! Earned +${earned} XP!`);
+                setBattleMessage("Your team fainted! Train your Pokémon and try again!");
                 setShowSummaryModal(true);
+                setAutoRedirectTimer(5);
               }, 600);
             } else if (data.needsSwitch) {
               setTimeout(() => {
@@ -519,25 +513,148 @@ export default function MiniBossBattlePage() {
     return "bg-[#ef4444]";
   };
 
-  if (unlockedStage >= 4) {
+  const availableBosses = BOSS_LIST.filter((b) => !defeatedBosses.includes(b.id));
+
+  if (!isInBattle) {
     return (
-      <main className="min-h-screen w-full flex items-center justify-center bg-black/90 p-4 font-mono select-none">
-        <div className="bg-[#18181b]/95 border-4 border-[#ffe272] rounded-3xl p-8 max-w-md text-center text-white shadow-[0_12px_36px_rgba(0,0,0,0.9)] space-y-4">
-          <span className="text-5xl block animate-bounce">🏆</span>
-          <h1 className="text-xl sm:text-2xl font-black uppercase tracking-wider text-[#ffe272]">
-            MINI-BOSS ARENA CONQUERED!
-          </h1>
-          <p className="text-xs text-gray-300 font-bold leading-relaxed">
-            You have defeated all 3 Legendary Birds: Articuno, Zapdos, and Moltres!
-            The mini-boss arena is completed and cannot be challenged again.
-          </p>
+      <main
+        className="relative min-h-screen w-full flex flex-col justify-between p-4 sm:p-6 select-none bg-cover bg-center bg-no-repeat font-mono overflow-y-auto"
+        style={{ backgroundImage: "url('/mini_boss_battle_page.jpeg')" }}
+      >
+        <div className="absolute inset-0 bg-black/65 pointer-events-none" />
+
+        {/* Header */}
+        <header className="relative w-full flex items-center justify-between z-20">
           <button
             type="button"
-            onClick={() => router.push("/dashboard")}
-            className="w-full cursor-pointer py-3 bg-[#ffe272] hover:bg-[#ffd700] text-black font-black text-xs uppercase rounded-xl transition-all shadow-[0_4px_0_#b45309] active:scale-95"
+            onClick={() => window.location.replace("/dashboard")}
+            className="cursor-pointer bg-black/80 hover:bg-black/95 border-2 border-[#b45309] text-[#ffe272] px-4 py-2 rounded-xl text-xs font-black uppercase transition-all active:scale-95 shadow-md flex items-center gap-1.5"
           >
             ← BACK TO DASHBOARD
           </button>
+
+          <div className="bg-black/85 border-2 border-[#f59e0b] px-4 py-1.5 rounded-xl shadow-[0_4px_0_#78350f]">
+            <span className="text-xs sm:text-sm font-black text-[#ffe272] tracking-wider uppercase">
+              MINI-BOSS ARENA
+            </span>
+          </div>
+        </header>
+
+        {errorMessage && (
+          <div className="relative z-20 max-w-md mx-auto my-3 bg-red-950/90 border-2 border-red-500 rounded-xl p-3 text-center text-red-200 text-xs font-bold shadow-lg">
+            {errorMessage}
+          </div>
+        )}
+
+        {/* Selection Content */}
+        <div className="relative z-10 max-w-5xl mx-auto w-full flex-1 flex flex-col items-center justify-center my-6">
+          <div className="text-center mb-6">
+            <h1 className="text-2xl sm:text-4xl font-black text-[#ffe272] uppercase tracking-wider drop-shadow-[0_4px_8px_rgba(0,0,0,0.9)]">
+              CHOOSE YOUR MINI-BOSS
+            </h1>
+            <p className="text-xs sm:text-sm font-bold text-gray-300 mt-2 max-w-lg mx-auto leading-relaxed">
+              Select one of the Legendary Birds to battle! Once defeated, a mini-boss cannot be fought again.
+            </p>
+          </div>
+
+          {availableBosses.length === 0 ? (
+            <div className="bg-black/90 border-[4px] border-[#f59e0b] rounded-2xl p-6 sm:p-8 max-w-lg text-center shadow-[0_10px_30px_rgba(245,158,11,0.4)] flex flex-col items-center gap-4 animate-in zoom-in duration-300">
+              
+              <h2 className="text-2xl sm:text-3xl font-black text-[#ffe272] uppercase tracking-wider">
+                ALL MINI-BOSSES CONQUERED!
+              </h2>
+              <p className="text-xs sm:text-sm text-gray-300 font-semibold leading-relaxed">
+                You have defeated Articuno, Zapdos, and Moltres! The Legendary Birds acknowledge your strength. Ready for the ultimate challenge?
+              </p>
+              <div className="flex flex-col sm:flex-row gap-3 w-full mt-2">
+                <button
+                  type="button"
+                  onClick={() => window.location.replace("/boss_battle")}
+                  className="flex-1 py-3 px-4 bg-[#f59e0b] hover:bg-[#d97706] text-black font-black text-xs uppercase border-2 border-black rounded-xl shadow-[3px_3px_0_#000] active:translate-x-0.5 active:translate-y-0.5 cursor-pointer"
+                >
+                  CHALLENGE MEWTWO
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.location.replace("/dashboard")}
+                  className="flex-1 py-3 px-4 bg-neutral-800 hover:bg-neutral-700 text-white font-black text-xs uppercase border-2 border-black rounded-xl shadow-[3px_3px_0_#000] active:translate-x-0.5 active:translate-y-0.5 cursor-pointer"
+                >
+                  ← DASHBOARD
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className={`grid grid-cols-1 ${availableBosses.length === 1 ? "max-w-sm mx-auto w-full" : availableBosses.length === 2 ? "md:grid-cols-2 max-w-2xl mx-auto w-full" : "md:grid-cols-3 w-full"} gap-6`}>
+              {availableBosses.map((b) => (
+                <div
+                  key={b.id}
+                  onClick={() => startBattle(b.id)}
+                  className="group relative cursor-pointer bg-black/85 hover:bg-black/95 border-[3px] border-[#b45309] hover:border-[#f59e0b] rounded-2xl p-5 flex flex-col items-center justify-between text-center transition-all duration-200 shadow-[0_8px_24px_rgba(0,0,0,0.8)] hover:shadow-[0_12px_32px_rgba(245,158,11,0.3)] hover:-translate-y-1"
+                >
+                  {/* Element Badge */}
+                  <div
+                    className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border border-black shadow-md ${b.id === "articuno"
+                        ? "bg-cyan-500 text-black"
+                        : b.id === "zapdos"
+                          ? "bg-yellow-400 text-black"
+                          : "bg-rose-500 text-white"
+                      }`}
+                  >
+                    {b.id === "articuno"
+                      ? "ICE LEGENDARY"
+                      : b.id === "zapdos"
+                        ? "ELECTRIC LEGENDARY"
+                        : "FIRE LEGENDARY"}
+                  </div>
+
+                  {/* Boss Sprite */}
+                  <div className="relative my-4 flex items-center justify-center h-32 w-32 sm:h-36 sm:w-36">
+                    <PokemonSprite
+                      pokemonId={b.pokedexId}
+                      src={`/pokemon_sprites/${b.pokedexId}.webp`}
+                      name={b.name}
+                      size={120}
+                      className="drop-shadow-[0_8px_16px_rgba(0,0,0,0.8)] group-hover:scale-110 transition-transform duration-200"
+                    />
+                  </div>
+
+                  {/* Boss Name */}
+                  <h3 className="text-lg sm:text-xl font-black text-[#ffe272] uppercase tracking-wider">
+                    {b.name}
+                  </h3>
+
+                  {/* Type Badges */}
+                  <div className="flex items-center gap-1.5 my-2">
+                    <span className={`px-2 py-0.5 uppercase text-[9px] font-black border border-black ${getTypeBadgeStyle(b.type)}`}>
+                      {b.type}
+                    </span>
+                    <span className={`px-2 py-0.5 uppercase text-[9px] font-black border border-black ${getTypeBadgeStyle(b.type2)}`}>
+                      {b.type2}
+                    </span>
+                  </div>
+
+                  {/* Description - NO LEVEL! */}
+                  <p className="text-[11px] text-gray-300 font-semibold my-2 px-2 leading-relaxed">
+                    {b.id === "articuno" && "The Legendary Freeze Pokémon. Commands freezing blizzards and devastating ice attacks."}
+                    {b.id === "zapdos" && "The Legendary Electric Pokémon. Summons massive lightning bolts and violent electrical storms."}
+                    {b.id === "moltres" && "The Legendary Flame Pokémon. Engulfs the arena in fiery wings and blazing firestorms."}
+                  </p>
+
+                  {/* Challenge Button */}
+                  <button
+                    type="button"
+                    className="mt-3 w-full py-2.5 bg-[#f59e0b] group-hover:bg-[#d97706] text-black font-black text-xs uppercase border-2 border-black rounded-xl shadow-[3px_3px_0_#000] transition-all group-hover:shadow-[4px_4px_0_#000] active:translate-x-0.5 active:translate-y-0.5 cursor-pointer"
+                  >
+                    FIGHT {b.name}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="relative z-10 text-center text-[10px] text-gray-400 font-bold pb-2">
+          Tip: Boss levels and stats are hidden. Battle each Legendary Bird to discover their power!
         </div>
       </main>
     );
@@ -545,16 +662,27 @@ export default function MiniBossBattlePage() {
 
   if (errorMessage && !activePokemon) {
     return (
-      <main className="min-h-screen w-full flex items-center justify-center bg-black/90 p-4">
-        <div className="bg-[#1e293b] border-2 border-red-500 rounded-2xl p-6 max-w-sm text-center text-white">
-          <span className="text-3xl block mb-2">⚠️</span>
-          <p className="text-sm font-bold mb-4">{errorMessage}</p>
-          <button
-            onClick={() => router.push("/dashboard")}
-            className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-black font-black text-xs uppercase rounded-xl"
-          >
-            ← Back to Dashboard
-          </button>
+      <main className="min-h-screen w-full flex items-center justify-center bg-black/90 p-4 font-mono select-none">
+        <div className="bg-[#1e293b] border-2 border-red-500 rounded-2xl p-6 max-w-sm text-center text-white space-y-4">
+          <span className="text-sm font-bold text-red-400 uppercase tracking-wider block">ERROR</span>
+          <p className="text-sm font-bold text-red-200">{errorMessage}</p>
+          <div className="flex flex-col gap-2">
+            <button
+              onClick={() => {
+                setIsInBattle(false);
+                setErrorMessage(null);
+              }}
+              className="cursor-pointer px-4 py-2 bg-amber-500 hover:bg-amber-600 text-black font-black text-xs uppercase rounded-xl transition-all"
+            >
+              ← Choose Another Boss
+            </button>
+            <button
+              onClick={() => window.location.replace("/dashboard")}
+              className="cursor-pointer px-4 py-2 bg-neutral-700 hover:bg-neutral-600 text-white font-black text-xs uppercase rounded-xl transition-all"
+            >
+              ← Back to Dashboard
+            </button>
+          </div>
         </div>
       </main>
     );
@@ -562,9 +690,8 @@ export default function MiniBossBattlePage() {
 
   return (
     <main
-      className={`relative min-h-screen w-full flex flex-col justify-between p-2 sm:p-4 overflow-hidden select-none bg-cover bg-center bg-no-repeat ${
-        screenShake ? "anim-screen-shake" : ""
-      }`}
+      className={`relative min-h-screen w-full flex flex-col justify-between p-2 sm:p-4 overflow-hidden select-none bg-cover bg-center bg-no-repeat ${screenShake ? "anim-screen-shake" : ""
+        }`}
       style={{ backgroundImage: "url('/mini_boss_battle_page.jpeg')" }}
     >
       <div className="absolute inset-0 bg-black/20 pointer-events-none" />
@@ -609,49 +736,23 @@ export default function MiniBossBattlePage() {
       {/* TOP HEADER */}
       <header className="w-full flex items-center justify-between z-20">
         <button
-          onClick={() => router.push("/dashboard")}
-          className="bg-black/80 hover:bg-black/95 border-2 border-[#b45309] text-[#ffe272] px-3.5 py-1.5 rounded-lg text-xs font-black uppercase transition-transform active:scale-95 shadow-md cursor-pointer"
+          onClick={() => window.location.replace("/dashboard")}
+          className="bg-black/80 hover:bg-black/95 border-2 border-[#b45309] text-[#ffe272] px-3.5 py-1.5 rounded-lg text-xs font-black uppercase transition-transform active:scale-95 shadow-md cursor-pointer flex items-center gap-1.5"
         >
-          ← FLEE
+          ← FLEE ARENA
         </button>
-
-        {/* Boss Stage Selector Tabs */}
-        <div className="flex items-center gap-1.5 bg-black/85 border-2 border-[#b45309] px-2 py-1 rounded-xl shadow-[0_4px_0_#78350f]">
-          {BOSS_LIST.map((b) => {
-            const isUnlocked = b.stage <= unlockedStage;
-            const isSelected = b.id === selectedBossId;
-
-            return (
-              <button
-                key={b.id}
-                disabled={!isUnlocked || loading}
-                onClick={() => startBattle(b.id)}
-                className={`px-3 py-1 rounded-lg text-xs font-black uppercase transition-all ${
-                  isSelected
-                    ? "bg-[#f59e0b] text-black shadow-sm"
-                    : isUnlocked
-                    ? "text-[#ffe272] hover:bg-white/10 cursor-pointer"
-                    : "text-neutral-500 cursor-not-allowed opacity-50"
-                }`}
-              >
-                {b.name} {!isUnlocked && "🔒"}
-              </button>
-            );
-          })}
-        </div>
 
         {/* 3 Pokeballs Team Health Tracker */}
         <div className="flex items-center gap-1.5 bg-black/80 px-3 py-1.5 rounded-lg border border-[#b45309]">
           {team.map((poke, i) => (
             <span
               key={poke.id || i}
-              className={`w-3.5 h-3.5 rounded-full border border-black shadow-[0_1px_2px_rgba(0,0,0,0.8)] ${
-                poke.currentHp > 0
+              className={`w-3.5 h-3.5 rounded-full border border-black shadow-[0_1px_2px_rgba(0,0,0,0.8)] ${poke.currentHp > 0
                   ? i === activeIdx
                     ? "bg-[#22c55e] animate-pulse"
                     : "bg-[#38bdf8]"
                   : "bg-neutral-600"
-              }`}
+                }`}
               title={`${poke.name} (${poke.currentHp}/${poke.maxHp} HP)`}
             />
           ))}
@@ -679,7 +780,7 @@ export default function MiniBossBattlePage() {
                 {currentBoss.name}
               </span>
               <span className="text-[10px] font-black bg-[#b45309] text-[#fef3c7] px-2 py-0.5 border border-black">
-                LV. {currentBoss.level}
+                LV. ???
               </span>
             </div>
 
@@ -700,9 +801,8 @@ export default function MiniBossBattlePage() {
 
           {/* Boss Sprite & Ground Platform (Right) */}
           <div
-            className={`relative flex flex-col items-center mr-8 sm:mr-24 mt-2 sm:mt-4 ${
-              animState === "boss-attack" ? "anim-boss-lunge" : animState === "boss-hit" ? "anim-hit-shake" : ""
-            }`}
+            className={`relative flex flex-col items-center mr-8 sm:mr-24 mt-2 sm:mt-4 ${animState === "boss-attack" ? "anim-boss-lunge" : animState === "boss-hit" ? "anim-hit-shake" : ""
+              }`}
           >
             {/* Floating Damage Popup on Boss */}
             {floatingDamage && floatingDamage.target === "boss" && (
@@ -755,9 +855,8 @@ export default function MiniBossBattlePage() {
 
               {/* Player Sprite Stage */}
               <div
-                className={`relative flex flex-col items-center ml-2 sm:ml-4 ${
-                  animState === "player-attack" ? "anim-player-lunge" : animState === "player-hit" ? "anim-hit-shake" : ""
-                }`}
+                className={`relative flex flex-col items-center ml-2 sm:ml-4 ${animState === "player-attack" ? "anim-player-lunge" : animState === "player-hit" ? "anim-hit-shake" : ""
+                  }`}
               >
                 {floatingDamage && floatingDamage.target === "player" && (
                   <span className={`absolute -top-10 text-2xl font-black ${floatingDamage.color} anim-float-dmg drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]`}>
@@ -793,9 +892,8 @@ export default function MiniBossBattlePage() {
               <div className="bg-black/70 p-2 border-[3px] border-black shadow-[4px_4px_0_#000] grid grid-cols-2 gap-2">
                 {activePokemon.moves.slice(0, 4).map((move, i) => {
                   const maxPp = Number(move.pp || 25);
-                  const curPp = move.current_pp != null ? Number(move.current_pp) : maxPp;
-                  const noPP = curPp <= 0;
-                  const isDisabled = turn !== "player" || Boolean(gameOver) || noPP;
+                  const curPp = maxPp;
+                  const isDisabled = turn !== "player" || Boolean(gameOver);
 
                   const estDamage = calculateDamage({
                     level: Number(activePokemon.level || 5),
@@ -823,11 +921,9 @@ export default function MiniBossBattlePage() {
                       onClick={() => handlePlayerAttack(i)}
                       className={`
                         cursor-pointer p-2 sm:p-2.5 border-[3px] text-left flex flex-col justify-between transition-all select-none
-                        ${noPP
-                          ? "bg-[#64748b] border-black text-gray-400 opacity-60 cursor-not-allowed shadow-none"
-                          : isDisabled
-                            ? "bg-gray-300 border-gray-500 text-gray-500 opacity-60 cursor-not-allowed shadow-none"
-                            : "bg-[#f8fafc] hover:bg-[#fef08a] border-black text-black shadow-[3px_3px_0_#000] active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_#000]"
+                        ${isDisabled
+                          ? "bg-gray-300 border-gray-500 text-gray-500 opacity-60 cursor-not-allowed shadow-none"
+                          : "bg-[#f8fafc] hover:bg-[#fef08a] border-black text-black shadow-[3px_3px_0_#000] active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_#000]"
                         }
                       `}
                     >
@@ -872,8 +968,8 @@ export default function MiniBossBattlePage() {
 
                       <div className="flex justify-between items-center text-[8px] font-bold text-gray-700 mt-1">
                         <span>ACC {move.accuracy ?? 100}%</span>
-                        <span className={noPP ? "text-red-600 font-black bg-red-50 px-1 rounded border border-red-300" : "font-mono font-bold"}>
-                          {noPP ? "0 PP (EMPTY)" : `PP ${curPp}/${maxPp}`}
+                        <span className="font-mono font-bold">
+                          PP {curPp}/{maxPp}
                         </span>
                       </div>
                     </button>
@@ -933,13 +1029,12 @@ export default function MiniBossBattlePage() {
                 return (
                   <div
                     key={poke.id || idx}
-                    className={`p-2.5 border-[3px] border-black flex items-center justify-between ${
-                      isFainted
+                    className={`p-2.5 border-[3px] border-black flex items-center justify-between ${isFainted
                         ? "bg-red-50/60 opacity-60"
                         : isActive
-                        ? "bg-amber-100 border-amber-600"
-                        : "bg-white hover:bg-amber-50"
-                    }`}
+                          ? "bg-amber-100 border-amber-600"
+                          : "bg-white hover:bg-amber-50"
+                      }`}
                   >
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 flex items-center justify-center bg-gray-100 border-2 border-black">
@@ -1004,52 +1099,27 @@ export default function MiniBossBattlePage() {
         }
         subtitle={
           isWinner
-            ? currentBoss.stage === 3
-              ? "You defeated all 3 Legendary Birds!"
+            ? autoRedirectTimer !== null
+              ? `Mini Boss Conquered! Returning to dashboard in ${autoRedirectTimer}s...`
               : "Mini Boss Victory & Exp. Points"
-            : "Participation Reward & Exp. Points"
+            : autoRedirectTimer !== null
+              ? `Your team fainted! Returning to dashboard in ${autoRedirectTimer}s...`
+              : "Defeat — 0 XP Earned"
         }
+        returnCountdown={autoRedirectTimer ?? 0}
         coinBet={coinReward}
         progression={summaryProgression}
         myTeam={team}
         hasPendingEvolution={Boolean(pendingEvolution)}
         onContinueToEvolution={() => {
           setShowSummaryModal(false);
+          setAutoRedirectTimer(null);
           setShowEvolutionModal(true);
         }}
-        onNextBoss={
-          isWinner && currentBoss.stage < 3
-            ? () => {
-                setShowSummaryModal(false);
-                if (pendingMoveLearns.length > 0) {
-                  setNextActionAfterMoves("next");
-                } else {
-                  const nextBossId = currentBoss.stage === 1 ? "zapdos" : "moltres";
-                  startBattle(nextBossId);
-                }
-              }
-            : undefined
-        }
-        nextBossName={currentBoss.stage === 1 ? "ZAPDOS" : "MOLTRES"}
-        onFightAgain={
-          !isWinner
-            ? () => {
-                setShowSummaryModal(false);
-                if (pendingMoveLearns.length > 0) {
-                  setNextActionAfterMoves("retry");
-                } else {
-                  startBattle(currentBoss.id);
-                }
-              }
-            : undefined
-        }
         onReturnToDashboard={() => {
           setShowSummaryModal(false);
-          if (pendingMoveLearns.length > 0) {
-            setNextActionAfterMoves("dashboard");
-          } else {
-            router.push("/dashboard");
-          }
+          setAutoRedirectTimer(null);
+          window.location.replace("/dashboard");
         }}
       />
 
@@ -1064,14 +1134,14 @@ export default function MiniBossBattlePage() {
               prev.map((p) =>
                 p.id === pendingEvolution.userPokemonId
                   ? {
-                      ...p,
-                      name: evolvedName.toUpperCase(),
-                      spriteUrl: newSprite || p.spriteUrl,
-                    }
+                    ...p,
+                    name: evolvedName.toUpperCase(),
+                    spriteUrl: newSprite || p.spriteUrl,
+                  }
                   : p
               )
             );
-            setBattleMessage(`🎉 ${pendingEvolution.pokemonName} evolved into ${evolvedName}!`);
+            setBattleMessage(`${pendingEvolution.pokemonName} evolved into ${evolvedName}!`);
 
             // Queue any newly unlocked moves requiring replacement from evolution
             if (evoData?.pendingMoveReplacements && evoData.pendingMoveReplacements.length > 0) {
@@ -1094,27 +1164,15 @@ export default function MiniBossBattlePage() {
             setPendingEvolution(null);
 
             if (!evoData?.pendingMoveReplacements?.length && pendingMoveLearns.length === 0) {
-              if (isWinner && currentBoss.stage < 3) {
-                const nextBossId = currentBoss.stage === 1 ? "zapdos" : "moltres";
-                setTimeout(() => {
-                  startBattle(nextBossId);
-                }, 1200);
-              } else {
-                setTimeout(() => {
-                  router.push("/dashboard");
-                }, 1600);
-              }
+              setTimeout(() => {
+                window.location.replace("/dashboard");
+              }, 1600);
             }
           }}
           onDecline={() => {
             setShowEvolutionModal(false);
             if (pendingMoveLearns.length === 0) {
-              if (isWinner && currentBoss.stage < 3) {
-                const nextBossId = currentBoss.stage === 1 ? "zapdos" : "moltres";
-                startBattle(nextBossId);
-              } else {
-                router.push("/dashboard");
-              }
+              window.location.replace("/dashboard");
             }
           }}
         />
@@ -1131,13 +1189,12 @@ export default function MiniBossBattlePage() {
             const nextList = pendingMoveLearns.slice(1);
             setPendingMoveLearns(nextList);
             if (nextList.length === 0) {
-              if (nextActionAfterMoves === "next") {
-                const nextId = currentBoss.stage === 1 ? "zapdos" : "moltres";
-                startBattle(nextId);
+              if (nextActionAfterMoves === "boss_select") {
+                setIsInBattle(false);
               } else if (nextActionAfterMoves === "retry") {
                 startBattle(currentBoss.id);
               } else {
-                router.push("/dashboard");
+                window.location.replace("/dashboard");
               }
             }
           }}

@@ -54,6 +54,7 @@ export const POST = apiHandler(async () => {
     userId: user.id,
     gameTag: profile?.game_tag || "TRAINER",
     team,
+    supabase: adminSupabase,
   });
 
   return res;
