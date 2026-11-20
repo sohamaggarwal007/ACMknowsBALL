@@ -446,7 +446,7 @@ export default function BossBattlePage() {
 
   return (
     <main
-      className={`relative min-h-screen w-full select-none bg-[url('/boss_battle_background.png')] bg-cover bg-center bg-no-repeat flex flex-col justify-between overflow-hidden font-mono p-4 sm:p-6 ${screenShake ? "anim-screen-shake" : ""
+      className={`relative min-h-screen w-full select-none bg-[url('/boss_battle_background.webp')] bg-cover bg-center bg-no-repeat flex flex-col justify-between overflow-hidden font-mono p-4 sm:p-6 ${screenShake ? "anim-screen-shake" : ""
         }`}
     >
       <style jsx>{`
@@ -766,7 +766,7 @@ export default function BossBattlePage() {
                   onClick={() => setIsSwitchOpen(false)}
                   className="cursor-pointer px-2 py-0.5 bg-gray-200 hover:bg-gray-300 text-black text-xs font-black border-2 border-black"
                 >
-                  ✕
+                  X
                 </button>
               )}
             </div>

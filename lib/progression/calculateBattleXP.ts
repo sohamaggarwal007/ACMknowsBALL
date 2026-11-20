@@ -42,7 +42,7 @@ export function calculateBattleXP(
   let koXP = 0;
   for (const lvl of defeatedLevels) {
     const safeLvl = Math.max(1, Math.min(100, Math.floor(lvl || 1)));
-    koXP += Math.max(25, safeLvl * 20);
+    koXP += Math.max(25, safeLvl * 25);
   }
 
   // If no opponent was defeated (e.g. quick loss with 0 KOs), grant participation scaling

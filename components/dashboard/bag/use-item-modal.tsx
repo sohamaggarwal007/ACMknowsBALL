@@ -78,7 +78,6 @@ export default function UseItemModal({
           {/* Prominent Error Banner in Step 2 */}
           {errorMessage && (
             <div className="mb-3 p-3 rounded-2xl bg-[#450a0a] border-2 border-[#ef4444] text-[#fca5a5] text-left flex items-start gap-2.5 shadow-[0_4px_12px_rgba(0,0,0,0.8)] animate-pulse">
-              
               <div className="flex-1">
                 <span className="font-press-start text-[10px] text-[#f87171] uppercase block mb-1">
                   Cannot Apply Item
@@ -187,7 +186,6 @@ export default function UseItemModal({
         {/* Prominent Error Alert Banner */}
         {errorMessage && (
           <div className="mb-3.5 p-3 rounded-2xl bg-[#450a0a] border-2 border-[#ef4444] text-[#fca5a5] text-left flex items-start gap-2.5 shadow-[0_4px_12px_rgba(0,0,0,0.8)] animate-pulse">
-            
             <div className="flex-1">
               <span className="font-press-start text-[10px] text-[#f87171] uppercase block mb-1">
                 Cannot Apply Item

@@ -112,7 +112,6 @@ export default function BagPokemonCard({ poke, onEvolve }: BagPokemonCardProps) 
             }}
             className="mt-2.5 w-full cursor-pointer py-1.5 px-3 bg-linear-to-r from-[#ec4899] to-[#d946ef] hover:from-[#db2777] hover:to-[#c026d3] text-white font-press-start text-[9px] uppercase font-black rounded-xl border-2 border-black shadow-[2px_2px_0_#000] active:translate-x-0.5 active:translate-y-0.5 animate-pulse flex items-center justify-center gap-1.5 transition-all"
           >
-            
             <span>EVOLVE READY!</span>
           </button>
         )}

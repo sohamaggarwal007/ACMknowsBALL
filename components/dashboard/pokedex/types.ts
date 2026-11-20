@@ -9,7 +9,7 @@ export interface PokedexAttack {
   effect: string | null;
   description: string | null;
   unlock_level: number;
-  learn_method: "level_up" | "tm" | string;
+  learn_method: "level_up" | string;
   priority?: number;
 }
 
@@ -52,7 +52,6 @@ export interface PokedexPokemon {
 
   initial_attacks: PokedexAttack[];
   level_up_attacks: PokedexAttack[];
-  tm_attacks: PokedexAttack[];
   all_attacks: PokedexAttack[];
 
   evolution_tree: PokedexEvolutionTreeNode | null;

@@ -146,7 +146,7 @@ export default function PokedexModal({
           <div className="flex items-center gap-2 bg-[#311709] px-3 py-1.5 rounded-xl border-2 border-[#200e04] shadow-[inset_0_2px_4px_rgba(0,0,0,0.6)]">
             <div className="relative h-6 w-7 flex-shrink-0">
               <Image
-                src="/Pokedex.png"
+                src="/pokedex.webp"
                 alt="Pokédex"
                 fill
                 className="object-contain"
@@ -176,15 +176,15 @@ export default function PokedexModal({
           <div className="flex items-center justify-between gap-2 flex-wrap">
             {/* Search Input */}
             <div className="relative flex-1 min-w-[200px]">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-[#ffe272]">
-                
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono font-bold text-[#ffe272]">
+                &gt;
               </span>
               <input
                 type="text"
                 placeholder="Search by Pokémon name or #ID (e.g., Lucario, 25)..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-[#1e0e04] border border-[#4a2612] text-xs sm:text-sm text-[#ffe272] pl-9 pr-8 py-2 rounded-xl placeholder-[#a89582] focus:outline-none focus:border-[#ffe272]"
+                className="w-full bg-[#1e0e04] border border-[#4a2612] text-xs sm:text-sm text-[#ffe272] pl-8 pr-8 py-2 rounded-xl placeholder-[#a89582] focus:outline-none focus:border-[#ffe272]"
               />
               {searchQuery && (
                 <button
@@ -192,7 +192,7 @@ export default function PokedexModal({
                   onClick={() => setSearchQuery("")}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[#cbb393] hover:text-white cursor-pointer"
                 >
-                  ✕
+                  X
                 </button>
               )}
             </div>
@@ -554,26 +554,6 @@ export default function PokedexModal({
                           </div>
                         )}
                       </div>
-
-                      {/* Section 3: TM Moves */}
-                      {selectedPokemon.tm_attacks.length > 0 && (
-                        <div>
-                          <div className="flex items-center gap-2 bg-[#2a1306] px-3 py-1.5 rounded-xl border border-[#451f0b] mb-2.5">
-                            <span className="text-[10px] font-black uppercase text-[#c7d2fe] bg-[#312e81] px-2 py-0.5 rounded border border-[#6366f1]">
-                              TECHNICAL MACHINES
-                            </span>
-                            <span className="font-press-start text-[10px] text-[#ffe272] uppercase tracking-wider">
-                              TM & SPECIAL MOVE COMPATIBILITY
-                            </span>
-                          </div>
-
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                            {selectedPokemon.tm_attacks.map((atk) => (
-                              <AttackCard key={atk.id} attack={atk} badgeLabel="TEACHABLE BY TM" />
-                            ))}
-                          </div>
-                        </div>
-                      )}
                     </div>
                   )}
 

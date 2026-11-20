@@ -323,7 +323,7 @@ export default function LandingScreen() {
   const isBossUnlocked = isTeamReady;
 
   return (
-    <main className="relative min-h-screen w-full overflow-hidden select-none bg-[url('/landing_page_background.png')] bg-cover bg-center bg-no-repeat [image-rendering:pixelated]">
+    <main className="relative min-h-screen w-full overflow-hidden select-none bg-[url('/landing_page_background.webp')] bg-cover bg-center bg-no-repeat [image-rendering:pixelated]">
       {/* Loading Screen */}
       {isLoading && (
         <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/60 backdrop-blur-sm gap-4">
@@ -406,7 +406,6 @@ export default function LandingScreen() {
             {activeBattle?.active && activeBattle.roomId && (
               <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-2.5 bg-[#7f1d1d]/95 border-2 border-[#ffe272] rounded-2xl px-3.5 py-2 shadow-[0_4px_0_#450a0a,0_10px_20px_rgba(0,0,0,0.6)] animate-pulse">
                 <div className="flex items-center gap-2.5 truncate">
-                  
                   <div className="text-left truncate">
                     <h3 className="text-[11px] sm:text-xs font-black text-[#ffe272] uppercase tracking-wider truncate">
                       BATTLE IN PROGRESS!
@@ -559,7 +558,7 @@ export default function LandingScreen() {
             >
               <div className="relative w-20 h-32 sm:w-24 sm:h-38 md:w-28 md:h-44 drop-shadow-[0_8px_16px_rgba(0,0,0,0.7)] group-hover:drop-shadow-[0_12px_24px_rgba(0,0,0,0.9)] transition-all">
                 <Image
-                  src="/Pokedex.png"
+                  src="/pokedex.webp"
                   alt="Pokédex"
                   fill
                   priority

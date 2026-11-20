@@ -111,7 +111,6 @@ export default function ShopEeveeEvolutionCard({
             onClick={() => onEvolve(evolution)}
             className="cursor-pointer w-full py-2 px-2 rounded-xl bg-[#15803d] hover:bg-[#16a34a] active:translate-y-0.5 border-2 border-[#166534] text-center font-press-start text-[9px] sm:text-[10px] text-white tracking-wider uppercase shadow-[0_3px_0_#052e16] transition-all flex items-center justify-center gap-1.5 disabled:opacity-50"
           >
-            
             <span>{isEvolving ? "EVOLVING..." : `EVOLVE (${price.toLocaleString()} COINS)`}</span>
           </button>
         )}

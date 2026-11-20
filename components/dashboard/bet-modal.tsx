@@ -156,9 +156,20 @@ export default function BetModal({
     }
 
     if (activeBattle?.active && activeBattle.roomId) {
-      onClose();
-      router.push(`/battle/${activeBattle.roomId}`);
-      return;
+      try {
+        const verifyRes = await fetch("/api/battle/active");
+        if (verifyRes.ok) {
+          const verifyJson = await verifyRes.json();
+          const activeData = verifyJson?.data ?? verifyJson;
+          if (activeData?.active && activeData?.roomId) {
+            onClose();
+            router.push(`/battle/${activeData.roomId}`);
+            return;
+          }
+        }
+      } catch {
+        // Fallback: Proceed to matchmaking if server confirmed battle ended or check failed
+      }
     }
 
     if (!effectiveUserId || !effectiveGameTag) {
@@ -250,7 +261,6 @@ export default function BetModal({
           {activeBattle?.active && activeBattle.roomId ? (
             <div className="py-4 flex flex-col items-center gap-3">
               <div className="w-full rounded-2xl border-[3px] border-[#ffe272] bg-[#7f1d1d]/90 p-4 text-center shadow-lg">
-                
                 <h3 className="text-sm font-black text-[#ffe272] uppercase tracking-wider mt-1">
                   Active Match in Progress!
                 </h3>

@@ -5,6 +5,7 @@ import {
   removePlayerFromAllQueues,
   getBattleState,
   saveBattleState,
+  deleteBattleState,
   getUserActiveBattle,
   setUserActiveBattle,
   clearUserActiveBattle,
@@ -16,6 +17,7 @@ import {
 } from "../lib/battle/index.js";
 import {
   ROUND_TIME_LIMIT_MS,
+  FORCED_SWITCH_TIME_LIMIT_MS,
   DISCONNECT_TIMEOUT_MS,
 } from "./constants.js";
 import { settleBattleCoins } from "./db.js";
@@ -29,6 +31,7 @@ import {
   clearRoundTimer,
   clearDisconnectTimer,
   scheduleRoundTimer,
+  scheduleForcedSwitchTimer,
   scheduleDisconnectTimer,
   executeRoundResolution,
 } from "./battleFlow.js";
@@ -68,6 +71,9 @@ export function setupSocket(io) {
               message: "You already have a battle in progress! Rejoin to continue.",
             });
             return;
+          } else {
+            // Battle is concluded, forfeited, or missing - clear stale mapping immediately!
+            await clearUserActiveBattle(userId);
           }
         }
 
@@ -81,16 +87,38 @@ export function setupSocket(io) {
           ? rawTeam.slice(0, 3).map((p, i) => normalizePokemonForBattle(p, String(25 + i * 3), `POKÉMON ${i + 1}`))
           : [normalizePokemonForBattle(null, "25", "POKÉMON")];
 
-        const result = await matchPlayer({
+        const playerData = {
+          userId,
+          gameTag,
+          socketId: socket.id,
+          team: normalizedTeam,
+          pokemon: normalizedTeam[0],
+        };
+
+        let result = await matchPlayer({
           betAmount: Number(betAmount),
-          player: {
-            userId,
-            gameTag,
-            socketId: socket.id,
-            team: normalizedTeam,
-            pokemon: normalizedTeam[0],
-          },
+          player: playerData,
         });
+
+        // Discard any ghost/dead opponent sockets popped from the queue until a live opponent or empty queue is reached
+        while (result.status === "MATCH_FOUND") {
+          const opponentSocket = io.sockets.sockets.get(result.player1.socketId);
+          if (opponentSocket && opponentSocket.connected) {
+            // Valid live opponent found!
+            break;
+          }
+
+          console.log(`[Matchmaking] Discarding dead ghost socket ${result.player1.socketId} for user ${result.player1.userId}`);
+          await clearUserActiveBattle(result.player1.userId);
+          await deleteBattleState(result.roomId);
+          await removePlayerFromAllQueues(result.player1.userId);
+
+          // Retry matching for current active player
+          result = await matchPlayer({
+            betAmount: Number(betAmount),
+            player: playerData,
+          });
+        }
 
         console.log(`[Matchmaking] ${gameTag} (${socket.id}) bet ${betAmount}:`, result.status);
 
@@ -190,10 +218,15 @@ export function setupSocket(io) {
             battleState.disconnectDeadline = null;
             battleState.logs = [`${reconnectedName || "Trainer"} reconnected!`, ...(battleState.logs || [])];
 
-            // Resume gameplay with fresh 20s turn timer
+            // Resume gameplay with appropriate phase timer
             if (battleState.status === "ACTIVE") {
-              battleState.turnDeadline = Date.now() + ROUND_TIME_LIMIT_MS;
-              scheduleRoundTimer(io, roomId);
+              if (battleState.phase === "FORCED_SWITCH") {
+                battleState.turnDeadline = Date.now() + FORCED_SWITCH_TIME_LIMIT_MS;
+                scheduleForcedSwitchTimer(io, roomId);
+              } else {
+                battleState.turnDeadline = Date.now() + ROUND_TIME_LIMIT_MS;
+                scheduleRoundTimer(io, roomId);
+              }
             }
 
             await saveBattleState(roomId, battleState);
@@ -393,8 +426,10 @@ export function setupSocket(io) {
 
           const p1 = battleState.user1 || battleState.player1;
           const p2 = battleState.user2 || battleState.player2;
-          const isU1 = (p1.userId || p1.id) === userId;
-          const winnerId = isU1 ? (p2.userId || p2.id) : (p1.userId || p1.id);
+          const p1Id = p1?.userId || p1?.id;
+          const p2Id = p2?.userId || p2?.id;
+          const isU1 = String(p1Id) === String(userId);
+          const winnerId = isU1 ? p2Id : p1Id;
           const forfeiterName = isU1 ? p1.gameTag : p2.gameTag;
 
           clearRoundTimer(roomId);
@@ -413,13 +448,74 @@ export function setupSocket(io) {
           battleState.betAmount = coinBet;
           battleState.pot = coinBet * 2;
 
-          await settleBattleCoins(winnerId, userId, coinBet);
           await clearUserActiveBattle(winnerId);
           await clearUserActiveBattle(userId);
           await saveBattleState(roomId, battleState);
           io.to(roomId).emit("battle_state", battleState);
+          settleBattleCoins(winnerId, userId, coinBet).catch((err) =>
+            console.error("[Forfeit Coin Settle Error]:", err)
+          );
         } catch (err) {
           console.error("[Forfeit Error]:", err);
+        }
+      });
+    });
+
+    // Handle Claim Abandoned Win (Client claims win once disconnect countdown expires)
+    socket.on("claim_abandoned_win", async ({ roomId, userId }) => {
+      if (!roomId || !userId) return;
+      return withRoomLock(roomId, async () => {
+        try {
+          const battleState = await getBattleState(roomId);
+          if (!battleState || battleState.status !== "ACTIVE") return;
+          if (!battleState.disconnectedPlayerId || !battleState.disconnectDeadline) return;
+
+          // Verify deadline has passed (with 500ms grace buffer)
+          if (Date.now() + 500 < battleState.disconnectDeadline) {
+            console.warn(`[Claim Win Ignored] Room ${roomId} deadline has not passed yet.`);
+            return;
+          }
+
+          const disconnectedUserId = battleState.disconnectedPlayerId;
+          const p1 = battleState.user1 || battleState.player1;
+          const p2 = battleState.user2 || battleState.player2;
+          const p1Id = p1?.userId || p1?.id;
+          const p2Id = p2?.userId || p2?.id;
+
+          const isU1 = String(p1Id) === String(disconnectedUserId);
+          const winnerId = isU1 ? p2Id : p1Id;
+          const disconnectedName = isU1 ? p1?.gameTag : p2?.gameTag;
+          const winnerName = isU1 ? p2?.gameTag : p1?.gameTag;
+
+          clearRoundTimer(roomId);
+          clearDisconnectTimer(roomId);
+
+          battleState.status = "FINISHED";
+          battleState.phase = "FINISHED";
+          battleState.winner = winnerId;
+          battleState.loser = disconnectedUserId;
+          battleState.finishReason = "ABANDONED";
+          battleState.disconnectedPlayerId = null;
+          battleState.disconnectDeadline = null;
+          battleState.logs = [
+            `${disconnectedName} disconnected. ${winnerName} claimed victory by abandonment!`,
+            ...(battleState.logs || []),
+          ];
+
+          const coinBet = getMatchBet(roomId, battleState);
+          battleState.coin_bet = coinBet;
+          battleState.betAmount = coinBet;
+          battleState.pot = coinBet * 2;
+
+          await clearUserActiveBattle(winnerId);
+          await clearUserActiveBattle(disconnectedUserId);
+          await saveBattleState(roomId, battleState);
+          io.to(roomId).emit("battle_state", battleState);
+          settleBattleCoins(winnerId, disconnectedUserId, coinBet).catch((err) =>
+            console.error("[Claim Win Coin Settle Error]:", err)
+          );
+        } catch (err) {
+          console.error("[Claim Abandoned Win Error]:", err);
         }
       });
     });
@@ -462,21 +558,30 @@ export function setupSocket(io) {
     // Handle Disconnect (Chess.com style reconnect grace period)
     socket.on("disconnect", async () => {
       const roomInfo = socketRoomMap.get(socket.id);
+      const userData = socketUserData.get(socket.id);
       socketUserData.delete(socket.id);
       socketRoomMap.delete(socket.id);
       await removeBySocketId(socket.id);
+      if (userData?.userId) {
+        await removePlayerFromAllQueues(userData.userId);
+      }
 
       if (roomInfo) {
         const { roomId, userId } = roomInfo;
         withRoomLock(roomId, async () => {
           try {
             const battleState = await getBattleState(roomId);
-            if (!battleState || battleState.status !== "ACTIVE") return;
+            if (!battleState || battleState.status !== "ACTIVE") {
+              await clearUserActiveBattle(userId);
+              return;
+            }
 
             const p1 = battleState.user1 || battleState.player1;
             const p2 = battleState.user2 || battleState.player2;
-            const isU1 = (p1?.userId || p1?.id) === userId;
-            const isU2 = (p2?.userId || p2?.id) === userId;
+            const p1Id = p1?.userId || p1?.id;
+            const p2Id = p2?.userId || p2?.id;
+            const isU1 = String(p1Id) === String(userId);
+            const isU2 = String(p2Id) === String(userId);
 
             if ((isU1 || isU2) && !battleState.disconnectedPlayerId) {
               // Freeze round timer to prevent autoplay moves while disconnected

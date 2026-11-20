@@ -13,6 +13,7 @@ interface BattleHeaderProps {
   disconnectTimeLeft?: number;
   myReady: boolean;
   onForfeit: () => void;
+  onClaimWin?: () => void;
 }
 
 export function BattleHeader({
@@ -26,6 +27,7 @@ export function BattleHeader({
   disconnectTimeLeft = 60,
   myReady,
   onForfeit,
+  onClaimWin,
 }: BattleHeaderProps) {
   return (
     <header className="z-20 w-full flex items-center justify-between p-3 sm:p-5 select-none">
@@ -44,9 +46,19 @@ export function BattleHeader({
         </span>
         <span className="text-gray-500 font-bold">|</span>
         {oppDisconnected ? (
-          <span className="text-xs font-black font-mono tracking-wider text-[#ef4444] animate-pulse">
-            CLAIM WIN: {disconnectTimeLeft}s
-          </span>
+          disconnectTimeLeft <= 0 ? (
+            <button
+              type="button"
+              onClick={onClaimWin}
+              className="cursor-pointer px-2 py-0.5 bg-[#ef4444] hover:bg-[#dc2626] text-white text-xs font-black uppercase tracking-wider rounded border border-white animate-bounce shadow-[0_0_8px_#ef4444]"
+            >
+              CLAIM WIN NOW!
+            </button>
+          ) : (
+            <span className="text-xs font-black font-mono tracking-wider text-[#ef4444] animate-pulse">
+              CLAIM WIN: {disconnectTimeLeft}s
+            </span>
+          )
         ) : (
           <span
             className={`text-xs font-black font-mono tracking-wider ${

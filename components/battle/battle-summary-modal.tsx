@@ -170,7 +170,6 @@ export function BattleSummaryModal({
           </div>
 
           <div className="flex items-center gap-2 bg-black/60 px-3 py-1.5 border-2 border-black rounded-lg shadow-[2px_2px_0_#000]">
-            
             <span className="text-xs sm:text-sm font-black font-mono tracking-wider text-[#ffe272]">
               {isDraw
                 ? "NO COIN CHANGE"
@@ -393,7 +392,6 @@ export function BattleSummaryModal({
               onClick={onNextBoss}
               className="w-full sm:w-auto cursor-pointer px-5 py-2.5 bg-[#22c55e] hover:bg-[#16a34a] text-black font-black text-xs uppercase border-[3px] border-black shadow-[3px_3px_0_#000] active:translate-x-0.5 active:translate-y-0.5 flex items-center justify-center gap-1.5"
             >
-              
               <span>Challenge Next: {nextBossName || "Next Boss"} →</span>
             </button>
           )}
@@ -414,7 +412,6 @@ export function BattleSummaryModal({
               onClick={onContinueToEvolution}
               className="w-full sm:w-auto cursor-pointer px-5 py-2.5 bg-[#ec4899] hover:bg-[#db2777] text-white font-black text-xs uppercase border-[3px] border-black shadow-[3px_3px_0_#000] active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_#000] flex items-center justify-center gap-2"
             >
-              
               <span>Proceed to Evolution</span>
             </button>
           )}

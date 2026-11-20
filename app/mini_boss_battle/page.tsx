@@ -519,7 +519,7 @@ export default function MiniBossBattlePage() {
     return (
       <main
         className="relative min-h-screen w-full flex flex-col justify-between p-4 sm:p-6 select-none bg-cover bg-center bg-no-repeat font-mono overflow-y-auto"
-        style={{ backgroundImage: "url('/mini_boss_battle_page.jpeg')" }}
+        style={{ backgroundImage: "url('/mini_boss_battle_page.webp')" }}
       >
         <div className="absolute inset-0 bg-black/65 pointer-events-none" />
 
@@ -690,9 +690,10 @@ export default function MiniBossBattlePage() {
 
   return (
     <main
-      className={`relative min-h-screen w-full flex flex-col justify-between p-2 sm:p-4 overflow-hidden select-none bg-cover bg-center bg-no-repeat ${screenShake ? "anim-screen-shake" : ""
-        }`}
-      style={{ backgroundImage: "url('/mini_boss_battle_page.jpeg')" }}
+      className={`relative min-h-screen w-full flex flex-col justify-between p-2 sm:p-4 overflow-hidden select-none bg-cover bg-center bg-no-repeat ${
+        screenShake ? "anim-screen-shake" : ""
+      }`}
+      style={{ backgroundImage: "url('/mini_boss_battle_page.webp')" }}
     >
       <div className="absolute inset-0 bg-black/20 pointer-events-none" />
 
@@ -1015,7 +1016,7 @@ export default function MiniBossBattlePage() {
                   onClick={() => setIsSwitchOpen(false)}
                   className="cursor-pointer px-2 py-0.5 bg-gray-200 hover:bg-gray-300 text-black text-xs font-black border-2 border-black"
                 >
-                  ✕
+                  X
                 </button>
               )}
             </div>

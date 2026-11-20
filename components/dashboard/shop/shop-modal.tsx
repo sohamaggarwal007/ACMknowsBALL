@@ -426,7 +426,6 @@ export default function ShopModal({
                   : "bg-[#281307] text-[#8c7464] hover:text-[#cbb393] border-2 border-[#190a03]"
               }`}
             >
-              <span>{hasEevee ? "EVO" : "LOCKED"}</span>
               <span>EVOLVE EEVEE</span>
               {hasEevee && (
                 <span className="h-2 w-2 rounded-full bg-[#22c55e] animate-pulse" />
@@ -575,9 +574,6 @@ export default function ShopModal({
                         className="opacity-75 grayscale contrast-125"
                       />
                     </div>
-                    <span className="absolute -top-1 -right-1 text-2xl drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]">
-                      🔒
-                    </span>
                   </div>
 
                   <h2 className="font-press-start text-sm sm:text-base text-[#ffe272] tracking-wider uppercase mb-2">
@@ -786,7 +782,7 @@ export default function ShopModal({
 
                 {/* Arrow */}
                 <div className="text-[#ffe272] font-black text-xl animate-pulse">
-                  ->
+                  &rarr;
                 </div>
 
                 {/* Evolved Form */}

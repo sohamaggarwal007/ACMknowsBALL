@@ -56,7 +56,7 @@ export function BattleBenchDrawer({
                 onClick={onClose}
                 className="cursor-pointer px-2 py-0.5 bg-gray-200 hover:bg-gray-300 text-black text-xs font-black border-2 border-black"
               >
-                ✕
+                X
               </button>
             )}
           </div>

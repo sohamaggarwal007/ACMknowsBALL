@@ -117,24 +117,24 @@ export const RARITY_CONFIG: Record<
   },
   starter: {
     label: "STARTER",
-    icon: "◆",
+    icon: "",
     badgeStyle: "bg-[#0c4a6e] text-[#bae6fd] border-[#38bdf8]",
     borderStyle: "border-[#0284c7]/70 hover:border-[#38bdf8]",
-    separatorTitle: "◆ STARTER POKÉMON (Regional Legends)",
+    separatorTitle: "STARTER POKÉMON (Regional Legends)",
   },
   uncommon: {
     label: "UNCOMMON",
-    icon: "●",
+    icon: "",
     badgeStyle: "bg-[#064e3b] text-[#a7f3d0] border-[#34d399]",
     borderStyle: "border-[#059669]/70 hover:border-[#10b981]",
-    separatorTitle: "● UNCOMMON TIER (Battle Heavyweights)",
+    separatorTitle: "UNCOMMON TIER (Battle Heavyweights)",
   },
   common: {
     label: "COMMON",
-    icon: "○",
+    icon: "",
     badgeStyle: "bg-[#1e293b] text-[#cbd5e1] border-[#94a3b8]",
     borderStyle: "border-[#475569]/70 hover:border-[#64748b]",
-    separatorTitle: "○ COMMON TIER (Loyal Companions)",
+    separatorTitle: "COMMON TIER (Loyal Companions)",
   },
 };
 

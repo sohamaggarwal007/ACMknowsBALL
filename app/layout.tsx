@@ -19,8 +19,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ACM Knows Ball | ACM Thapar",
-  description: "ACM Knows Ball - Pokémon & Sports trivia event by ACM Thapar",
+  title: "PROJECT MEWTWO | ACM Thapar",
+  description:
+    "An arcade-retro real-time multiplayer Pokémon battle arena with PvP wagering, leveling progression, legendary boss raids, and competitive leaderboards.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -90,7 +90,7 @@ export default function AuthScreen() {
     "TRAINER";
 
   return (
-    <main className="relative min-h-screen w-full select-none overflow-hidden bg-[url('/landing_page_background.png')] bg-cover bg-center bg-no-repeat [image-rendering:pixelated] flex flex-col items-center justify-center p-4">
+    <main className="relative min-h-screen w-full select-none overflow-hidden bg-[url('/landing_page_background.webp')] bg-cover bg-center bg-no-repeat [image-rendering:pixelated] flex flex-col items-center justify-center p-4">
       {/* Background Dark Overlay */}
       <div className="absolute inset-0 bg-black/45 backdrop-blur-[1.5px]" />
 
@@ -128,9 +128,6 @@ export default function AuthScreen() {
           <h1 className="text-4xl sm:text-6xl md:text-7xl font-black tracking-wider uppercase text-[#ffe272] drop-shadow-[0_4px_0_#3e1d08] [text-shadow:3px_3px_0_#3e1d08,6px_6px_0_#1a0c03]">
             Project Mewtwo
           </h1>
-          <p className="mt-2 text-sm sm:text-base font-bold tracking-wide text-[#fef3c7] drop-shadow-[1px_1px_0_#3e1d08]">
-            ACM Knows Ball • The Pokémon Battle & Trivia Arena
-          </p>
         </div>
 
         {/* Auth Card */}
@@ -264,7 +261,7 @@ export default function AuthScreen() {
 
         {/* Footer info badge */}
         <div className="mt-6 flex items-center gap-3 text-xs font-bold text-[#fef3c7]/80">
-          <span>ACM Knows Ball</span>
+          <span>ACM Thapar</span>
           <span>•</span>
           <span>Thapar University</span>
         </div>
