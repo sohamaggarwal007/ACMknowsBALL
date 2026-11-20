@@ -8,8 +8,8 @@ RUN apk add --no-cache libc6-compat
 # Copy package manifests first for efficient Docker layer caching
 COPY package.json package-lock.json ./
 
-# Install dependencies
-RUN npm install
+# Install dependencies, including tools required by the custom server in development
+RUN npm ci --include=dev
 
 # Copy application source code
 COPY . .
@@ -18,8 +18,8 @@ COPY . .
 EXPOSE 3000
 
 ENV PORT=3000
-ENV HOSTNAME="mewtwo.acmthapar.in"
+ENV HOSTNAME="0.0.0.0"
 ENV NODE_ENV=development
 
-# Run the custom Node.js server with Next.js and Socket.io
-CMD ["npm", "run", "dev"]
+# Keep the bind-mounted node_modules volume synchronized with package-lock.json
+CMD ["sh", "-lc", "npm ci --include=dev && npm run dev"]

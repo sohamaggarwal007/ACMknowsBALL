@@ -27,6 +27,17 @@ export interface EeveeEvolution {
   price: number;
 }
 
+export interface AvailableMove {
+  id: string;
+  name: string;
+  type: string;
+  category: string;
+  damage: number;
+  accuracy: number;
+  pp: number;
+  unlock_level: number;
+}
+
 export interface ShopPokemon {
   id: string;
   pokedex_id: number;
@@ -38,6 +49,8 @@ export interface ShopPokemon {
   speed: number;
   price: number;
   rarity: string;
+  level?: number;
+  available_moves?: AvailableMove[];
 }
 
 export interface ShopItem {
@@ -190,6 +203,14 @@ export const typePillColors: Record<string, string> = {
   GRASS: "bg-[#22c55e] text-white",
   POISON: "bg-[#a855f7] text-white",
   GHOST: "bg-[#6366f1] text-white",
+  PSYCHIC: "bg-[#f43f5e] text-white",
+  FIGHTING: "bg-[#b91c1c] text-white",
+  GROUND: "bg-[#d97706] text-black",
+  STEEL: "bg-[#94a3b8] text-black",
+  ICE: "bg-[#67e8f9] text-black",
+  BUG: "bg-[#84cc16] text-black",
+  DARK: "bg-[#334155] text-white",
+  FAIRY: "bg-[#f472b6] text-black",
   HEALING: "bg-[#34d399] text-black",
   EVOLUTION: "bg-[#a855f7] text-white",
 };

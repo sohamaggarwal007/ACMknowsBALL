@@ -113,45 +113,59 @@ export async function executeRoundResolution(io, roomId, battleState) {
     updatedState.betAmount = coinBet;
     updatedState.pot = coinBet * 2;
 
-    const p1 = updatedState.user1 || updatedState.player1;
-    const p2 = updatedState.user2 || updatedState.player2;
-    if (p1) await clearUserActiveBattle(p1.userId || p1.id);
-    if (p2) await clearUserActiveBattle(p2.userId || p2.id);
+    // 1. Immediately save and broadcast finished battle state so clients see final hit & faint instantly!
+    await saveBattleState(roomId, updatedState);
+    io.to(roomId).emit("battle_state", updatedState);
 
-    if (!updatedState.isDraw) {
-      const winnerId = updatedState.winner;
-      const loserId = updatedState.loser;
+    // 2. Perform DB settlements asynchronously in the background without blocking client animations
+    (async () => {
       try {
-        await settleBattleCoins(winnerId, loserId, coinBet);
-      } catch (settleErr) {
-        console.error("[Coin Settle Error]:", settleErr);
-      }
-    } else {
-      console.log(`[Battle Settle] Room ${roomId} concluded in a DRAW. No coin transfers.`);
-    }
+        const p1 = updatedState.user1 || updatedState.player1;
+        const p2 = updatedState.user2 || updatedState.player2;
+        if (p1) await clearUserActiveBattle(p1.userId || p1.id);
+        if (p2) await clearUserActiveBattle(p2.userId || p2.id);
 
-    // Settle XP, Level-Up, Unlocked Moves, and Evolution Eligibility
-    try {
-      if (supabase) {
-        const progression = await awardBattleProgression({
-          roomId,
-          battleState: updatedState,
-          supabase,
-          redisClient: redis,
-        });
-        updatedState.progression = progression;
-        io.to(roomId).emit("battle_settlement", progression);
-      }
-    } catch (progErr) {
-      console.error("[Progression Settle Error]:", progErr);
-    }
+        if (!updatedState.isDraw) {
+          const winnerId = updatedState.winner;
+          const loserId = updatedState.loser;
+          try {
+            await settleBattleCoins(winnerId, loserId, coinBet);
+          } catch (settleErr) {
+            console.error("[Coin Settle Error]:", settleErr);
+          }
+        } else {
+          console.log(`[Battle Settle] Room ${roomId} concluded in a DRAW. No coin transfers.`);
+        }
 
-    // Persist final HP and PP to Supabase for all Pokémon in both teams
-    try {
-      await persistBattlePokemonStats(updatedState);
-    } catch (saveStatsErr) {
-      console.error("[Persist Pokemon Stats Error]:", saveStatsErr);
-    }
+        // Settle XP, Level-Up, Unlocked Moves, and Evolution Eligibility
+        if (supabase) {
+          try {
+            const progression = await awardBattleProgression({
+              roomId,
+              battleState: updatedState,
+              supabase,
+              redisClient: redis,
+            });
+            updatedState.progression = progression;
+            await saveBattleState(roomId, updatedState);
+            io.to(roomId).emit("battle_settlement", progression);
+            io.to(roomId).emit("battle_state", updatedState);
+          } catch (progErr) {
+            console.error("[Progression Settle Error]:", progErr);
+          }
+        }
+
+        // Persist final HP and PP to Supabase for all Pokémon in both teams
+        try {
+          await persistBattlePokemonStats(updatedState);
+        } catch (saveStatsErr) {
+          console.error("[Persist Pokemon Stats Error]:", saveStatsErr);
+        }
+      } catch (bgErr) {
+        console.error("[Background Battle Settlement Error]:", bgErr);
+      }
+    })();
+    return;
   } else if (updatedState.phase === "FORCED_SWITCH") {
     // Schedule 10-second timer for forced replacement (+ animation buffer)
     updatedState.turnDeadline = Date.now() + FORCED_SWITCH_TIME_LIMIT_MS + ANIMATION_BUFFER_MS;

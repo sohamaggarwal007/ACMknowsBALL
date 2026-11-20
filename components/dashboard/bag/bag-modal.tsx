@@ -1,17 +1,12 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { sfx } from "../shared/sound-effects";
 import BagPokemonCard from "./bag-pokemon-card";
-import BagItemCard from "./bag-item-card";
-import UseItemModal from "./use-item-modal";
 import EvolutionModal from "../evolution-modal";
 import {
-  BagTab,
   UserOwnedPokemon,
-  UserOwnedItem,
   BagModalProps,
-  BAG_ITEM_CATEGORIES,
 } from "./types";
 
 export default function BagModal({
@@ -21,20 +16,12 @@ export default function BagModal({
   onCoinsChange,
   onInventoryChanged,
 }: BagModalProps) {
-  // 2 Primary Tabs: "pokemon" | "items" (NO total counts on buttons)
-  const [activeTab, setActiveTab] = useState<BagTab>("pokemon");
-  const [itemCategoryFilter, setItemCategoryFilter] = useState<string>("all");
-
   const [currentCoins, setCurrentCoins] = useState<number>(coins);
   const [isLoading, setIsLoading] = useState<boolean>(false);
 
   // User inventory state
   const [inventoryPokemon, setInventoryPokemon] = useState<UserOwnedPokemon[]>([]);
-  const [inventoryItems, setInventoryItems] = useState<UserOwnedItem[]>([]);
   const [userDeck, setUserDeck] = useState<UserOwnedPokemon[]>([]);
-
-  // Target selection modal when using an item
-  const [usingItem, setUsingItem] = useState<UserOwnedItem | null>(null);
 
   // Direct evolution modal from bag
   const [evolvingPokemon, setEvolvingPokemon] = useState<UserOwnedPokemon | null>(null);
@@ -69,7 +56,6 @@ export default function BagModal({
         const invJson = await invRes.json();
         const invData = invJson.data || invJson;
         if (invData) {
-          setInventoryItems(invData.items || []);
           const deck = invData.pokemon || [];
           setUserDeck(deck);
           setInventoryPokemon(deck);
@@ -91,106 +77,10 @@ export default function BagModal({
     }
   }, [isOpen, loadInventory]);
 
-  // Tab switch handlers
-  const handleSelectPokemonTab = () => {
-    sfx.playTabClick();
-    setActiveTab("pokemon");
-  };
-
-  const handleSelectItemsTab = () => {
-    sfx.playTabClick();
-    setActiveTab("items");
-  };
-
-  // Use Item on a selected Pokémon
-  const handleUseItemOnPokemon = async (targetUserPokemonId: string, slot?: number) => {
-    if (!usingItem) return;
-    const targetItemId = usingItem.item_id;
-    const itemName = usingItem.item?.name || usingItem.name || "Item";
-    const cat = (usingItem.item?.category || "").toLowerCase();
-    const effect = usingItem.item?.effect || {};
-
-    let endpoint = "/api/inventory/use/potion";
-    const payload: any = {
-      itemId: targetItemId,
-      userPokemonId: targetUserPokemonId,
-    };
-
-    if (cat === "ether") {
-      endpoint = "/api/inventory/use/ether";
-      if (slot) payload.moveSlot = slot;
-    } else if (cat === "evolution_stone" || cat === "stone" || effect.type === "evolution") {
-      endpoint = "/api/inventory/use/evolution-stone";
-    } else if (cat === "tm") {
-      endpoint = "/api/inventory/use/tm";
-      if (slot) payload.replaceSlot = slot;
-    } else {
-      endpoint = "/api/inventory/use/potion";
-    }
-
-    try {
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok || !json.success) {
-        throw new Error(
-          json.error?.message ||
-          (typeof json.error === "string" ? json.error : null) ||
-          json.message ||
-          "Failed to use item"
-        );
-      }
-
-      sfx.playBuySuccess();
-      showToast(json.data?.message || `Used ${itemName}!`);
-
-      // Decrement item locally
-      setInventoryItems((prev) =>
-        prev
-          .map((item) =>
-            item.item_id === targetItemId
-              ? { ...item, quantity: Math.max(0, item.quantity - 1) }
-              : item
-          )
-          .filter((item) => item.quantity > 0)
-      );
-
-      setUsingItem(null);
-      loadInventory();
-      onInventoryChanged?.();
-    } catch (err: any) {
-      sfx.playError();
-      showToast(err.message || "Failed to use item", true);
-      throw err;
-    }
-  };
-
   const handleBack = () => {
     sfx.playBack();
     onClose();
   };
-
-  // Filtered inventory items by category
-  const filteredInventoryItems = useMemo(() => {
-    return inventoryItems.filter((i) => {
-      const cat = (i.item?.category || "").toLowerCase();
-      if (itemCategoryFilter === "all") return true;
-      if (itemCategoryFilter === "healing")
-        return ["potion", "revive", "ether"].includes(cat);
-      if (itemCategoryFilter === "evolution")
-        return ["evolution_stone", "stone"].includes(cat);
-      if (itemCategoryFilter === "tm") return cat === "tm";
-      return true;
-    });
-  }, [inventoryItems, itemCategoryFilter]);
-
-  const totalItemCount = useMemo(() => {
-    return inventoryItems.reduce((acc, i) => acc + (i.quantity || 1), 0);
-  }, [inventoryItems]);
 
   if (!isOpen) return null;
 
@@ -210,7 +100,7 @@ export default function BagModal({
 
             {/* Title in Center */}
             <h1 className="font-press-start text-lg sm:text-2xl text-[#ffe272] tracking-wider uppercase drop-shadow-[2px_2px_0_#381a07]">
-              MY INVENTORY
+              MY POKÉMON
             </h1>
 
             {/* Coin Balance Pill */}
@@ -226,70 +116,10 @@ export default function BagModal({
 
           {/* Subheader info badges */}
           <div className="flex items-center justify-center gap-2 sm:gap-3 mt-1 flex-wrap">
-            <span className="text-[10px] sm:text-xs font-mono font-bold px-2.5 py-0.5 rounded-full border bg-black/40 text-[#fef08a] border-[#eab308]/40">
+            <span className="text-[10px] sm:text-xs font-mono font-bold px-3 py-1 rounded-full border bg-black/40 text-[#fef08a] border-[#eab308]/40">
               COLLECTION: {userDeck.length} POKÉMON (3 FOR BATTLE)
             </span>
-            <span className="text-[10px] sm:text-xs font-mono font-bold bg-black/40 text-[#a5f3fc] px-2.5 py-0.5 rounded-full border border-[#0891b2]/40">
-              OWNED ITEMS: {totalItemCount}
-            </span>
           </div>
-        </div>
-
-        {/* 2 Primary Navigation Buttons On Top (NO Numbers shown on buttons) */}
-        <div className="flex items-center justify-between gap-2 flex-wrap mb-3 border-b-2 border-[#451f0b] pb-3">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleSelectPokemonTab}
-              className={`cursor-pointer px-5 sm:px-7 py-2 rounded-xl text-xs sm:text-sm font-black tracking-wider transition-all duration-100 uppercase ${
-                activeTab === "pokemon"
-                  ? "bg-[#22c55e] text-[#052e16] border-2 border-[#166534] shadow-[0_3px_0_#14532d] -translate-y-0.5"
-                  : "bg-[#3e2010] text-[#cbb393] hover:text-[#ffe272] border-2 border-[#261206] shadow-[0_3px_0_#180b03] hover:bg-[#4a2714]"
-              }`}
-            >
-              MY POKÉMON
-            </button>
-
-            <button
-              type="button"
-              onClick={handleSelectItemsTab}
-              className={`cursor-pointer px-5 sm:px-7 py-2 rounded-xl text-xs sm:text-sm font-black tracking-wider transition-all duration-100 uppercase flex items-center gap-2 ${
-                activeTab === "items"
-                  ? "bg-[#22c55e] text-[#052e16] border-2 border-[#166534] shadow-[0_3px_0_#14532d] -translate-y-0.5"
-                  : "bg-[#3e2010] text-[#cbb393] hover:text-[#ffe272] border-2 border-[#261206] shadow-[0_3px_0_#180b03] hover:bg-[#4a2714]"
-              }`}
-            >
-              <span>MY ITEMS</span>
-              {totalItemCount > 0 && (
-                <span className="bg-[#facc15] text-[#381a07] text-[10px] font-black px-1.5 py-0.5 rounded-full border border-[#ca8a04] shadow-[0_1px_2px_rgba(0,0,0,0.5)]">
-                  {totalItemCount}
-                </span>
-              )}
-            </button>
-          </div>
-
-          {/* Sub-Filters: Category Filter for Items */}
-          {activeTab === "items" && (
-            <div className="flex items-center gap-1 flex-wrap overflow-x-auto py-1">
-              <span className="text-[10px] font-mono text-[#cbb393] font-bold mr-1 hidden sm:inline">
-                CATEGORY:
-              </span>
-              {BAG_ITEM_CATEGORIES.map((c) => (
-                <button
-                  key={c.key}
-                  type="button"
-                  onClick={() => setItemCategoryFilter(c.key)}
-                  className={`cursor-pointer px-2 sm:px-2.5 py-1 rounded-lg text-[9px] sm:text-[10px] font-black uppercase transition-all ${
-                    itemCategoryFilter === c.key
-                      ? "bg-[#ffe272] text-[#381a07] border border-[#d4a82a]"
-                      : "bg-[#2b1407] text-[#cbb393] hover:text-white border border-[#1b0c04]"
-                  }`}
-                >
-                  {c.label}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
 
         {/* Scrollable Content Area */}
@@ -308,59 +138,28 @@ export default function BagModal({
               </span>
             </div>
           ) : (
-            <>
-              {/* TAB 1: MY OWNED POKÉMON (NO RARITY) */}
-              {activeTab === "pokemon" && (
-                <div>
-                  {inventoryPokemon.length === 0 ? (
-                    <div className="py-16 text-center text-[#cbb393]">
-                      <p className="font-press-start text-xs mb-2">
-                        No Pokémon in your collection
-                      </p>
-                      <p className="text-xs">
-                        Visit the Poké Market to recruit Pokémon with coins!
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3.5 sm:gap-4">
-                      {inventoryPokemon.map((poke) => (
-                        <BagPokemonCard
-                          key={poke.id}
-                          poke={poke}
-                          onEvolve={(p) => setEvolvingPokemon(p)}
-                        />
-                      ))}
-                    </div>
-                  )}
+            <div>
+              {inventoryPokemon.length === 0 ? (
+                <div className="py-16 text-center text-[#cbb393]">
+                  <p className="font-press-start text-xs mb-2">
+                    No Pokémon in your collection
+                  </p>
+                  <p className="text-xs">
+                    Visit the Poké Market to recruit Pokémon with coins!
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3.5 sm:gap-4">
+                  {inventoryPokemon.map((poke) => (
+                    <BagPokemonCard
+                      key={poke.id}
+                      poke={poke}
+                      onEvolve={(p) => setEvolvingPokemon(p)}
+                    />
+                  ))}
                 </div>
               )}
-
-              {/* TAB 2: MY OWNED ITEMS */}
-              {activeTab === "items" && (
-                <div>
-                  {filteredInventoryItems.length === 0 ? (
-                    <div className="py-16 text-center text-[#cbb393]">
-                      <p className="font-press-start text-xs mb-2">
-                        No items in your bag
-                      </p>
-                      <p className="text-xs">
-                        Visit the Poké Market to stock up on potions and stones!
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3.5 sm:gap-4">
-                      {filteredInventoryItems.map((invItem) => (
-                        <BagItemCard
-                          key={invItem.id}
-                          invItem={invItem}
-                          onUse={(item) => setUsingItem(item)}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </>
+            </div>
           )}
         </div>
 
@@ -394,14 +193,6 @@ export default function BagModal({
           </div>
         </div>
       </div>
-
-      {/* Target Pokémon Selection Sub-Modal for Using Item */}
-      <UseItemModal
-        item={usingItem}
-        userDeck={userDeck}
-        onSelectTarget={handleUseItemOnPokemon}
-        onCancel={() => setUsingItem(null)}
-      />
 
       {/* Direct In-Bag Evolution Confirmation Modal */}
       {evolvingPokemon && evolvingPokemon.evolutionCandidate && (

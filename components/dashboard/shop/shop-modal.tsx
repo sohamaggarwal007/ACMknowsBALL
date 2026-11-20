@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from "react"
 import { sfx } from "../shared/sound-effects";
 import ShopPokemonCard from "./shop-pokemon-card";
 import ShopEeveeEvolutionCard from "./shop-eevee-evolution-card";
+import ShopMoveSelectModal from "./shop-move-select-modal";
 import PokemonSprite from "@/components/ui/pokemon-sprite";
 import ItemSprite from "@/components/ui/item-sprite";
 import {
@@ -51,6 +52,7 @@ export default function ShopModal({
   // Action states
   const [purchasingId, setPurchasingId] = useState<string | null>(null);
   const [confirmingEvolution, setConfirmingEvolution] = useState<EeveeEvolution | null>(null);
+  const [moveSelectPokemon, setMoveSelectPokemon] = useState<ShopPokemon | null>(null);
   const [isEvolving, setIsEvolving] = useState<boolean>(false);
   const [evolutionSuccess, setEvolutionSuccess] = useState<any | null>(null);
 
@@ -195,7 +197,7 @@ export default function ShopModal({
     }
   };
 
-  // Buy Pokémon
+  // Buy Pokémon (with move selection check)
   const handleBuyPokemon = async (pokemon: ShopPokemon) => {
     if (ownedIds.has(pokemon.id) || ownedIds.has(pokemon.pokedex_id)) {
       showToast("You already own this Pokémon!", true);
@@ -211,6 +213,17 @@ export default function ShopModal({
       return;
     }
 
+    // If pokemon has more than 4 available moves, allow user to choose their 4 attacks!
+    if (pokemon.available_moves && pokemon.available_moves.length > 4) {
+      setMoveSelectPokemon(pokemon);
+      return;
+    }
+
+    // Direct buy if 4 or fewer moves
+    await executeBuyPokemon(pokemon);
+  };
+
+  const executeBuyPokemon = async (pokemon: ShopPokemon, selectedAttackIds?: string[]) => {
     setPurchasingId(pokemon.id);
 
     try {
@@ -220,6 +233,7 @@ export default function ShopModal({
         body: JSON.stringify({
           pokemonId: pokemon.id,
           price: pokemon.price,
+          selectedAttackIds,
         }),
       });
 
@@ -242,6 +256,7 @@ export default function ShopModal({
       showToast(`${pokemon.name} joined your team!`);
       onPokemonBought?.(pokemon);
       loadUserInventorySummary();
+      setMoveSelectPokemon(null);
     } catch (err: any) {
       sfx.playError();
       showToast(err.message || "Failed to buy Pokémon", true);
@@ -847,6 +862,20 @@ export default function ShopModal({
               )}
             </div>
           </div>
+        )}
+
+        {/* Move Selection Modal when buying a Pokémon with > 4 available moves */}
+        {moveSelectPokemon && moveSelectPokemon.available_moves && (
+          <ShopMoveSelectModal
+            pokemon={moveSelectPokemon}
+            availableMoves={moveSelectPokemon.available_moves}
+            currentCoins={currentCoins}
+            isBuying={purchasingId === moveSelectPokemon.id}
+            onConfirm={(selectedAttackIds) =>
+              executeBuyPokemon(moveSelectPokemon, selectedAttackIds)
+            }
+            onCancel={() => setMoveSelectPokemon(null)}
+          />
         )}
       </div>
     </div>

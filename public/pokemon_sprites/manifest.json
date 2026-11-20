@@ -1,0 +1,914 @@
+{
+  "abra": {
+    "id": 63,
+    "name": "abra",
+    "front": "/pokemon_sprites/63.gif",
+    "back": "/pokemon_sprites/back/63.gif"
+  },
+  "63": {
+    "id": 63,
+    "name": "abra",
+    "front": "/pokemon_sprites/63.gif",
+    "back": "/pokemon_sprites/back/63.gif"
+  },
+  "bulbasaur": {
+    "id": 1,
+    "name": "bulbasaur",
+    "front": "/pokemon_sprites/1.webp",
+    "back": "/pokemon_sprites/back/1.webp"
+  },
+  "1": {
+    "id": 1,
+    "name": "bulbasaur",
+    "front": "/pokemon_sprites/1.webp",
+    "back": "/pokemon_sprites/back/1.webp"
+  },
+  "alakazam": {
+    "id": 65,
+    "name": "alakazam",
+    "front": "/pokemon_sprites/65.gif",
+    "back": "/pokemon_sprites/back/65.gif"
+  },
+  "65": {
+    "id": 65,
+    "name": "alakazam",
+    "front": "/pokemon_sprites/65.gif",
+    "back": "/pokemon_sprites/back/65.gif"
+  },
+  "bayleef": {
+    "id": 153,
+    "name": "bayleef",
+    "front": "/pokemon_sprites/153.webp",
+    "back": "/pokemon_sprites/back/153.webp"
+  },
+  "153": {
+    "id": 153,
+    "name": "bayleef",
+    "front": "/pokemon_sprites/153.webp",
+    "back": "/pokemon_sprites/back/153.webp"
+  },
+  "charmeleon": {
+    "id": 5,
+    "name": "charmeleon",
+    "front": "/pokemon_sprites/5.webp",
+    "back": "/pokemon_sprites/back/5.webp"
+  },
+  "5": {
+    "id": 5,
+    "name": "charmeleon",
+    "front": "/pokemon_sprites/5.webp",
+    "back": "/pokemon_sprites/back/5.webp"
+  },
+  "blastoise": {
+    "id": 9,
+    "name": "blastoise",
+    "front": "/pokemon_sprites/9.webp",
+    "back": "/pokemon_sprites/back/9.webp"
+  },
+  "9": {
+    "id": 9,
+    "name": "blastoise",
+    "front": "/pokemon_sprites/9.webp",
+    "back": "/pokemon_sprites/back/9.webp"
+  },
+  "chikorita": {
+    "id": 152,
+    "name": "chikorita",
+    "front": "/pokemon_sprites/152.webp",
+    "back": "/pokemon_sprites/back/152.webp"
+  },
+  "152": {
+    "id": 152,
+    "name": "chikorita",
+    "front": "/pokemon_sprites/152.webp",
+    "back": "/pokemon_sprites/back/152.webp"
+  },
+  "articuno": {
+    "id": 144,
+    "name": "articuno",
+    "front": "/pokemon_sprites/144.webp",
+    "back": "/pokemon_sprites/back/144.webp"
+  },
+  "144": {
+    "id": 144,
+    "name": "articuno",
+    "front": "/pokemon_sprites/144.webp",
+    "back": "/pokemon_sprites/back/144.webp"
+  },
+  "chimchar": {
+    "id": 390,
+    "name": "chimchar",
+    "front": "/pokemon_sprites/390.webp",
+    "back": "/pokemon_sprites/back/390.webp"
+  },
+  "390": {
+    "id": 390,
+    "name": "chimchar",
+    "front": "/pokemon_sprites/390.webp",
+    "back": "/pokemon_sprites/back/390.webp"
+  },
+  "cinderace": {
+    "id": 815,
+    "name": "cinderace",
+    "front": "/pokemon_sprites/815.webp",
+    "back": "/pokemon_sprites/back/815.webp"
+  },
+  "815": {
+    "id": 815,
+    "name": "cinderace",
+    "front": "/pokemon_sprites/815.webp",
+    "back": "/pokemon_sprites/back/815.webp"
+  },
+  "croconaw": {
+    "id": 159,
+    "name": "croconaw",
+    "front": "/pokemon_sprites/159.webp",
+    "back": "/pokemon_sprites/back/159.webp"
+  },
+  "159": {
+    "id": 159,
+    "name": "croconaw",
+    "front": "/pokemon_sprites/159.webp",
+    "back": "/pokemon_sprites/back/159.webp"
+  },
+  "dragonair": {
+    "id": 148,
+    "name": "dragonair",
+    "front": "/pokemon_sprites/148.webp",
+    "back": "/pokemon_sprites/back/148.webp"
+  },
+  "148": {
+    "id": 148,
+    "name": "dragonair",
+    "front": "/pokemon_sprites/148.webp",
+    "back": "/pokemon_sprites/back/148.webp"
+  },
+  "cyndaquil": {
+    "id": 155,
+    "name": "cyndaquil",
+    "front": "/pokemon_sprites/155.webp",
+    "back": "/pokemon_sprites/back/155.webp"
+  },
+  "155": {
+    "id": 155,
+    "name": "cyndaquil",
+    "front": "/pokemon_sprites/155.webp",
+    "back": "/pokemon_sprites/back/155.webp"
+  },
+  "dragonite": {
+    "id": 149,
+    "name": "dragonite",
+    "front": "/pokemon_sprites/149.webp",
+    "back": "/pokemon_sprites/back/149.webp"
+  },
+  "149": {
+    "id": 149,
+    "name": "dragonite",
+    "front": "/pokemon_sprites/149.webp",
+    "back": "/pokemon_sprites/back/149.webp"
+  },
+  "dratini": {
+    "id": 147,
+    "name": "dratini",
+    "front": "/pokemon_sprites/147.webp",
+    "back": "/pokemon_sprites/back/147.webp"
+  },
+  "147": {
+    "id": 147,
+    "name": "dratini",
+    "front": "/pokemon_sprites/147.webp",
+    "back": "/pokemon_sprites/back/147.webp"
+  },
+  "charmander": {
+    "id": 4,
+    "name": "charmander",
+    "front": "/pokemon_sprites/4.webp",
+    "back": "/pokemon_sprites/back/4.webp"
+  },
+  "4": {
+    "id": 4,
+    "name": "charmander",
+    "front": "/pokemon_sprites/4.webp",
+    "back": "/pokemon_sprites/back/4.webp"
+  },
+  "eevee": {
+    "id": 133,
+    "name": "eevee",
+    "front": "/pokemon_sprites/133.webp",
+    "back": "/pokemon_sprites/back/133.webp"
+  },
+  "133": {
+    "id": 133,
+    "name": "eevee",
+    "front": "/pokemon_sprites/133.webp",
+    "back": "/pokemon_sprites/back/133.webp"
+  },
+  "espeon": {
+    "id": 196,
+    "name": "espeon",
+    "front": "/pokemon_sprites/196.webp",
+    "back": "/pokemon_sprites/back/196.webp"
+  },
+  "196": {
+    "id": 196,
+    "name": "espeon",
+    "front": "/pokemon_sprites/196.webp",
+    "back": "/pokemon_sprites/back/196.webp"
+  },
+  "flareon": {
+    "id": 136,
+    "name": "flareon",
+    "front": "/pokemon_sprites/136.webp",
+    "back": "/pokemon_sprites/back/136.webp"
+  },
+  "136": {
+    "id": 136,
+    "name": "flareon",
+    "front": "/pokemon_sprites/136.webp",
+    "back": "/pokemon_sprites/back/136.webp"
+  },
+  "feraligatr": {
+    "id": 160,
+    "name": "feraligatr",
+    "front": "/pokemon_sprites/160.webp",
+    "back": "/pokemon_sprites/back/160.webp"
+  },
+  "160": {
+    "id": 160,
+    "name": "feraligatr",
+    "front": "/pokemon_sprites/160.webp",
+    "back": "/pokemon_sprites/back/160.webp"
+  },
+  "drizzile": {
+    "id": 817,
+    "name": "drizzile",
+    "front": "/pokemon_sprites/817.webp",
+    "back": "/pokemon_sprites/back/817.webp"
+  },
+  "817": {
+    "id": 817,
+    "name": "drizzile",
+    "front": "/pokemon_sprites/817.webp",
+    "back": "/pokemon_sprites/back/817.webp"
+  },
+  "froakie": {
+    "id": 656,
+    "name": "froakie",
+    "front": "/pokemon_sprites/656.webp",
+    "back": "/pokemon_sprites/back/656.webp"
+  },
+  "656": {
+    "id": 656,
+    "name": "froakie",
+    "front": "/pokemon_sprites/656.webp",
+    "back": "/pokemon_sprites/back/656.webp"
+  },
+  "frogadier": {
+    "id": 657,
+    "name": "frogadier",
+    "front": "/pokemon_sprites/657.webp",
+    "back": "/pokemon_sprites/back/657.webp"
+  },
+  "657": {
+    "id": 657,
+    "name": "frogadier",
+    "front": "/pokemon_sprites/657.webp",
+    "back": "/pokemon_sprites/back/657.webp"
+  },
+  "gastly": {
+    "id": 92,
+    "name": "gastly",
+    "front": "/pokemon_sprites/92.webp",
+    "back": "/pokemon_sprites/back/92.webp"
+  },
+  "92": {
+    "id": 92,
+    "name": "gastly",
+    "front": "/pokemon_sprites/92.webp",
+    "back": "/pokemon_sprites/back/92.webp"
+  },
+  "gengar": {
+    "id": 94,
+    "name": "gengar",
+    "front": "/pokemon_sprites/94.webp",
+    "back": "/pokemon_sprites/back/94.webp"
+  },
+  "94": {
+    "id": 94,
+    "name": "gengar",
+    "front": "/pokemon_sprites/94.webp",
+    "back": "/pokemon_sprites/back/94.webp"
+  },
+  "goodra": {
+    "id": 706,
+    "name": "goodra",
+    "front": "/pokemon_sprites/706.webp",
+    "back": "/pokemon_sprites/back/706.webp"
+  },
+  "706": {
+    "id": 706,
+    "name": "goodra",
+    "front": "/pokemon_sprites/706.webp",
+    "back": "/pokemon_sprites/back/706.webp"
+  },
+  "goomy": {
+    "id": 704,
+    "name": "goomy",
+    "front": "/pokemon_sprites/704.webp",
+    "back": "/pokemon_sprites/back/704.webp"
+  },
+  "704": {
+    "id": 704,
+    "name": "goomy",
+    "front": "/pokemon_sprites/704.webp",
+    "back": "/pokemon_sprites/back/704.webp"
+  },
+  "glaceon": {
+    "id": 471,
+    "name": "glaceon",
+    "front": "/pokemon_sprites/471.webp",
+    "back": "/pokemon_sprites/back/471.webp"
+  },
+  "471": {
+    "id": 471,
+    "name": "glaceon",
+    "front": "/pokemon_sprites/471.webp",
+    "back": "/pokemon_sprites/back/471.webp"
+  },
+  "grookey": {
+    "id": 810,
+    "name": "grookey",
+    "front": "/pokemon_sprites/810.webp",
+    "back": "/pokemon_sprites/back/810.webp"
+  },
+  "810": {
+    "id": 810,
+    "name": "grookey",
+    "front": "/pokemon_sprites/810.webp",
+    "back": "/pokemon_sprites/back/810.webp"
+  },
+  "greninja": {
+    "id": 658,
+    "name": "greninja",
+    "front": "/pokemon_sprites/658.webp",
+    "back": "/pokemon_sprites/back/658.webp"
+  },
+  "658": {
+    "id": 658,
+    "name": "greninja",
+    "front": "/pokemon_sprites/658.webp",
+    "back": "/pokemon_sprites/back/658.webp"
+  },
+  "grovyle": {
+    "id": 253,
+    "name": "grovyle",
+    "front": "/pokemon_sprites/253.webp",
+    "back": "/pokemon_sprites/back/253.webp"
+  },
+  "253": {
+    "id": 253,
+    "name": "grovyle",
+    "front": "/pokemon_sprites/253.webp",
+    "back": "/pokemon_sprites/back/253.webp"
+  },
+  "haunter": {
+    "id": 93,
+    "name": "haunter",
+    "front": "/pokemon_sprites/93.webp",
+    "back": "/pokemon_sprites/back/93.webp"
+  },
+  "93": {
+    "id": 93,
+    "name": "haunter",
+    "front": "/pokemon_sprites/93.webp",
+    "back": "/pokemon_sprites/back/93.webp"
+  },
+  "golduck": {
+    "id": 55,
+    "name": "golduck",
+    "front": "/pokemon_sprites/55.webp",
+    "back": "/pokemon_sprites/back/55.webp"
+  },
+  "55": {
+    "id": 55,
+    "name": "golduck",
+    "front": "/pokemon_sprites/55.webp",
+    "back": "/pokemon_sprites/back/55.webp"
+  },
+  "inteleon": {
+    "id": 818,
+    "name": "inteleon",
+    "front": "/pokemon_sprites/818.webp",
+    "back": "/pokemon_sprites/back/818.webp"
+  },
+  "818": {
+    "id": 818,
+    "name": "inteleon",
+    "front": "/pokemon_sprites/818.webp",
+    "back": "/pokemon_sprites/back/818.webp"
+  },
+  "charizard": {
+    "id": 6,
+    "name": "charizard",
+    "front": "/pokemon_sprites/6.webp",
+    "back": "/pokemon_sprites/back/6.webp"
+  },
+  "6": {
+    "id": 6,
+    "name": "charizard",
+    "front": "/pokemon_sprites/6.webp",
+    "back": "/pokemon_sprites/back/6.webp"
+  },
+  "infernape": {
+    "id": 392,
+    "name": "infernape",
+    "front": "/pokemon_sprites/392.webp",
+    "back": "/pokemon_sprites/back/392.webp"
+  },
+  "392": {
+    "id": 392,
+    "name": "infernape",
+    "front": "/pokemon_sprites/392.webp",
+    "back": "/pokemon_sprites/back/392.webp"
+  },
+  "ivysaur": {
+    "id": 2,
+    "name": "ivysaur",
+    "front": "/pokemon_sprites/2.webp",
+    "back": "/pokemon_sprites/back/2.webp"
+  },
+  "2": {
+    "id": 2,
+    "name": "ivysaur",
+    "front": "/pokemon_sprites/2.webp",
+    "back": "/pokemon_sprites/back/2.webp"
+  },
+  "kadabra": {
+    "id": 64,
+    "name": "kadabra",
+    "front": "/pokemon_sprites/64.gif",
+    "back": "/pokemon_sprites/back/64.gif"
+  },
+  "64": {
+    "id": 64,
+    "name": "kadabra",
+    "front": "/pokemon_sprites/64.gif",
+    "back": "/pokemon_sprites/back/64.gif"
+  },
+  "leafeon": {
+    "id": 470,
+    "name": "leafeon",
+    "front": "/pokemon_sprites/470.webp",
+    "back": "/pokemon_sprites/back/470.webp"
+  },
+  "470": {
+    "id": 470,
+    "name": "leafeon",
+    "front": "/pokemon_sprites/470.webp",
+    "back": "/pokemon_sprites/back/470.webp"
+  },
+  "jolteon": {
+    "id": 135,
+    "name": "jolteon",
+    "front": "/pokemon_sprites/135.webp",
+    "back": "/pokemon_sprites/back/135.webp"
+  },
+  "135": {
+    "id": 135,
+    "name": "jolteon",
+    "front": "/pokemon_sprites/135.webp",
+    "back": "/pokemon_sprites/back/135.webp"
+  },
+  "lucario": {
+    "id": 448,
+    "name": "lucario",
+    "front": "/pokemon_sprites/448.webp",
+    "back": "/pokemon_sprites/back/448.webp"
+  },
+  "448": {
+    "id": 448,
+    "name": "lucario",
+    "front": "/pokemon_sprites/448.webp",
+    "back": "/pokemon_sprites/back/448.webp"
+  },
+  "mew": {
+    "id": 151,
+    "name": "mew",
+    "front": "/pokemon_sprites/151.webp",
+    "back": "/pokemon_sprites/back/151.webp"
+  },
+  "151": {
+    "id": 151,
+    "name": "mew",
+    "front": "/pokemon_sprites/151.webp",
+    "back": "/pokemon_sprites/back/151.webp"
+  },
+  "meganium": {
+    "id": 154,
+    "name": "meganium",
+    "front": "/pokemon_sprites/154.webp",
+    "back": "/pokemon_sprites/back/154.webp"
+  },
+  "154": {
+    "id": 154,
+    "name": "meganium",
+    "front": "/pokemon_sprites/154.webp",
+    "back": "/pokemon_sprites/back/154.webp"
+  },
+  "monferno": {
+    "id": 391,
+    "name": "monferno",
+    "front": "/pokemon_sprites/391.webp",
+    "back": "/pokemon_sprites/back/391.webp"
+  },
+  "391": {
+    "id": 391,
+    "name": "monferno",
+    "front": "/pokemon_sprites/391.webp",
+    "back": "/pokemon_sprites/back/391.webp"
+  },
+  "mewtwo": {
+    "id": 150,
+    "name": "mewtwo",
+    "front": "/pokemon_sprites/150.webp",
+    "back": "/pokemon_sprites/back/150.webp"
+  },
+  "150": {
+    "id": 150,
+    "name": "mewtwo",
+    "front": "/pokemon_sprites/150.webp",
+    "back": "/pokemon_sprites/back/150.webp"
+  },
+  "onix": {
+    "id": 95,
+    "name": "onix",
+    "front": "/pokemon_sprites/95.gif",
+    "back": "/pokemon_sprites/back/95.gif"
+  },
+  "95": {
+    "id": 95,
+    "name": "onix",
+    "front": "/pokemon_sprites/95.gif",
+    "back": "/pokemon_sprites/back/95.gif"
+  },
+  "pidgeot": {
+    "id": 18,
+    "name": "pidgeot",
+    "front": "/pokemon_sprites/18.gif",
+    "back": "/pokemon_sprites/back/18.gif"
+  },
+  "18": {
+    "id": 18,
+    "name": "pidgeot",
+    "front": "/pokemon_sprites/18.gif",
+    "back": "/pokemon_sprites/back/18.gif"
+  },
+  "pidgeotto": {
+    "id": 17,
+    "name": "pidgeotto",
+    "front": "/pokemon_sprites/17.gif",
+    "back": "/pokemon_sprites/back/17.gif"
+  },
+  "17": {
+    "id": 17,
+    "name": "pidgeotto",
+    "front": "/pokemon_sprites/17.gif",
+    "back": "/pokemon_sprites/back/17.gif"
+  },
+  "pichu": {
+    "id": 172,
+    "name": "pichu",
+    "front": "/pokemon_sprites/172.webp",
+    "back": "/pokemon_sprites/back/172.webp"
+  },
+  "172": {
+    "id": 172,
+    "name": "pichu",
+    "front": "/pokemon_sprites/172.webp",
+    "back": "/pokemon_sprites/back/172.webp"
+  },
+  "munchlax": {
+    "id": 446,
+    "name": "munchlax",
+    "front": "/pokemon_sprites/446.webp",
+    "back": "/pokemon_sprites/back/446.webp"
+  },
+  "446": {
+    "id": 446,
+    "name": "munchlax",
+    "front": "/pokemon_sprites/446.webp",
+    "back": "/pokemon_sprites/back/446.webp"
+  },
+  "pidgey": {
+    "id": 16,
+    "name": "pidgey",
+    "front": "/pokemon_sprites/16.gif",
+    "back": "/pokemon_sprites/back/16.gif"
+  },
+  "16": {
+    "id": 16,
+    "name": "pidgey",
+    "front": "/pokemon_sprites/16.gif",
+    "back": "/pokemon_sprites/back/16.gif"
+  },
+  "moltres": {
+    "id": 146,
+    "name": "moltres",
+    "front": "/pokemon_sprites/146.webp",
+    "back": "/pokemon_sprites/back/146.webp"
+  },
+  "146": {
+    "id": 146,
+    "name": "moltres",
+    "front": "/pokemon_sprites/146.webp",
+    "back": "/pokemon_sprites/back/146.webp"
+  },
+  "pikachu": {
+    "id": 25,
+    "name": "pikachu",
+    "front": "/pokemon_sprites/25.webp",
+    "back": "/pokemon_sprites/back/25.webp"
+  },
+  "25": {
+    "id": 25,
+    "name": "pikachu",
+    "front": "/pokemon_sprites/25.webp",
+    "back": "/pokemon_sprites/back/25.webp"
+  },
+  "raboot": {
+    "id": 814,
+    "name": "raboot",
+    "front": "/pokemon_sprites/814.webp",
+    "back": "/pokemon_sprites/back/814.webp"
+  },
+  "814": {
+    "id": 814,
+    "name": "raboot",
+    "front": "/pokemon_sprites/814.webp",
+    "back": "/pokemon_sprites/back/814.webp"
+  },
+  "quilava": {
+    "id": 156,
+    "name": "quilava",
+    "front": "/pokemon_sprites/156.webp",
+    "back": "/pokemon_sprites/back/156.webp"
+  },
+  "156": {
+    "id": 156,
+    "name": "quilava",
+    "front": "/pokemon_sprites/156.webp",
+    "back": "/pokemon_sprites/back/156.webp"
+  },
+  "raichu": {
+    "id": 26,
+    "name": "raichu",
+    "front": "/pokemon_sprites/26.webp",
+    "back": "/pokemon_sprites/back/26.webp"
+  },
+  "26": {
+    "id": 26,
+    "name": "raichu",
+    "front": "/pokemon_sprites/26.webp",
+    "back": "/pokemon_sprites/back/26.webp"
+  },
+  "rillaboom": {
+    "id": 812,
+    "name": "rillaboom",
+    "front": "/pokemon_sprites/812.webp",
+    "back": "/pokemon_sprites/back/812.webp"
+  },
+  "812": {
+    "id": 812,
+    "name": "rillaboom",
+    "front": "/pokemon_sprites/812.webp",
+    "back": "/pokemon_sprites/back/812.webp"
+  },
+  "psyduck": {
+    "id": 54,
+    "name": "psyduck",
+    "front": "/pokemon_sprites/54.webp",
+    "back": "/pokemon_sprites/back/54.webp"
+  },
+  "54": {
+    "id": 54,
+    "name": "psyduck",
+    "front": "/pokemon_sprites/54.webp",
+    "back": "/pokemon_sprites/back/54.webp"
+  },
+  "riolu": {
+    "id": 447,
+    "name": "riolu",
+    "front": "/pokemon_sprites/447.webp",
+    "back": "/pokemon_sprites/back/447.webp"
+  },
+  "447": {
+    "id": 447,
+    "name": "riolu",
+    "front": "/pokemon_sprites/447.webp",
+    "back": "/pokemon_sprites/back/447.webp"
+  },
+  "scorbunny": {
+    "id": 813,
+    "name": "scorbunny",
+    "front": "/pokemon_sprites/813.webp",
+    "back": "/pokemon_sprites/back/813.webp"
+  },
+  "813": {
+    "id": 813,
+    "name": "scorbunny",
+    "front": "/pokemon_sprites/813.webp",
+    "back": "/pokemon_sprites/back/813.webp"
+  },
+  "snorlax": {
+    "id": 143,
+    "name": "snorlax",
+    "front": "/pokemon_sprites/143.webp",
+    "back": "/pokemon_sprites/back/143.webp"
+  },
+  "143": {
+    "id": 143,
+    "name": "snorlax",
+    "front": "/pokemon_sprites/143.webp",
+    "back": "/pokemon_sprites/back/143.webp"
+  },
+  "sobble": {
+    "id": 816,
+    "name": "sobble",
+    "front": "/pokemon_sprites/816.webp",
+    "back": "/pokemon_sprites/back/816.webp"
+  },
+  "816": {
+    "id": 816,
+    "name": "sobble",
+    "front": "/pokemon_sprites/816.webp",
+    "back": "/pokemon_sprites/back/816.webp"
+  },
+  "sliggoo": {
+    "id": 705,
+    "name": "sliggoo",
+    "front": "/pokemon_sprites/705.webp",
+    "back": "/pokemon_sprites/back/705.webp"
+  },
+  "705": {
+    "id": 705,
+    "name": "sliggoo",
+    "front": "/pokemon_sprites/705.webp",
+    "back": "/pokemon_sprites/back/705.webp"
+  },
+  "sceptile": {
+    "id": 254,
+    "name": "sceptile",
+    "front": "/pokemon_sprites/254.webp",
+    "back": "/pokemon_sprites/back/254.webp"
+  },
+  "254": {
+    "id": 254,
+    "name": "sceptile",
+    "front": "/pokemon_sprites/254.webp",
+    "back": "/pokemon_sprites/back/254.webp"
+  },
+  "steelix": {
+    "id": 208,
+    "name": "steelix",
+    "front": "/pokemon_sprites/208.gif",
+    "back": "/pokemon_sprites/back/208.gif"
+  },
+  "208": {
+    "id": 208,
+    "name": "steelix",
+    "front": "/pokemon_sprites/208.gif",
+    "back": "/pokemon_sprites/back/208.gif"
+  },
+  "squirtle": {
+    "id": 7,
+    "name": "squirtle",
+    "front": "/pokemon_sprites/7.webp",
+    "back": "/pokemon_sprites/back/7.webp"
+  },
+  "7": {
+    "id": 7,
+    "name": "squirtle",
+    "front": "/pokemon_sprites/7.webp",
+    "back": "/pokemon_sprites/back/7.webp"
+  },
+  "thwackey": {
+    "id": 811,
+    "name": "thwackey",
+    "front": "/pokemon_sprites/811.webp",
+    "back": "/pokemon_sprites/back/811.webp"
+  },
+  "811": {
+    "id": 811,
+    "name": "thwackey",
+    "front": "/pokemon_sprites/811.webp",
+    "back": "/pokemon_sprites/back/811.webp"
+  },
+  "totodile": {
+    "id": 158,
+    "name": "totodile",
+    "front": "/pokemon_sprites/158.webp",
+    "back": "/pokemon_sprites/back/158.webp"
+  },
+  "158": {
+    "id": 158,
+    "name": "totodile",
+    "front": "/pokemon_sprites/158.webp",
+    "back": "/pokemon_sprites/back/158.webp"
+  },
+  "treecko": {
+    "id": 252,
+    "name": "treecko",
+    "front": "/pokemon_sprites/252.webp",
+    "back": "/pokemon_sprites/back/252.webp"
+  },
+  "252": {
+    "id": 252,
+    "name": "treecko",
+    "front": "/pokemon_sprites/252.webp",
+    "back": "/pokemon_sprites/back/252.webp"
+  },
+  "umbreon": {
+    "id": 197,
+    "name": "umbreon",
+    "front": "/pokemon_sprites/197.webp",
+    "back": "/pokemon_sprites/back/197.webp"
+  },
+  "197": {
+    "id": 197,
+    "name": "umbreon",
+    "front": "/pokemon_sprites/197.webp",
+    "back": "/pokemon_sprites/back/197.webp"
+  },
+  "sylveon": {
+    "id": 700,
+    "name": "sylveon",
+    "front": "/pokemon_sprites/700.webp",
+    "back": "/pokemon_sprites/back/700.webp"
+  },
+  "700": {
+    "id": 700,
+    "name": "sylveon",
+    "front": "/pokemon_sprites/700.webp",
+    "back": "/pokemon_sprites/back/700.webp"
+  },
+  "vaporeon": {
+    "id": 134,
+    "name": "vaporeon",
+    "front": "/pokemon_sprites/134.webp",
+    "back": "/pokemon_sprites/back/134.webp"
+  },
+  "134": {
+    "id": 134,
+    "name": "vaporeon",
+    "front": "/pokemon_sprites/134.webp",
+    "back": "/pokemon_sprites/back/134.webp"
+  },
+  "venusaur": {
+    "id": 3,
+    "name": "venusaur",
+    "front": "/pokemon_sprites/3.webp",
+    "back": "/pokemon_sprites/back/3.webp"
+  },
+  "3": {
+    "id": 3,
+    "name": "venusaur",
+    "front": "/pokemon_sprites/3.webp",
+    "back": "/pokemon_sprites/back/3.webp"
+  },
+  "zapdos": {
+    "id": 145,
+    "name": "zapdos",
+    "front": "/pokemon_sprites/145.webp",
+    "back": "/pokemon_sprites/back/145.webp"
+  },
+  "145": {
+    "id": 145,
+    "name": "zapdos",
+    "front": "/pokemon_sprites/145.webp",
+    "back": "/pokemon_sprites/back/145.webp"
+  },
+  "typhlosion": {
+    "id": 157,
+    "name": "typhlosion",
+    "front": "/pokemon_sprites/157.webp",
+    "back": "/pokemon_sprites/back/157.webp"
+  },
+  "157": {
+    "id": 157,
+    "name": "typhlosion",
+    "front": "/pokemon_sprites/157.webp",
+    "back": "/pokemon_sprites/back/157.webp"
+  },
+  "wartortle": {
+    "id": 8,
+    "name": "wartortle",
+    "front": "/pokemon_sprites/8.webp",
+    "back": "/pokemon_sprites/back/8.webp"
+  },
+  "8": {
+    "id": 8,
+    "name": "wartortle",
+    "front": "/pokemon_sprites/8.webp",
+    "back": "/pokemon_sprites/back/8.webp"
+  }
+}

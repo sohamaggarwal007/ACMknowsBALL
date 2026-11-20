@@ -171,6 +171,14 @@ export function BattleSummaryModal({
           </div>
         </div>
 
+        {/* Loading Indicator for Background Settlement */}
+        {!progression && (
+          <div className="flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-bold animate-pulse">
+            <span className="inline-block w-3.5 h-3.5 border-2 border-amber-400 border-t-transparent rounded-full animate-spin" />
+            <span>Finalizing battle rewards & experience...</span>
+          </div>
+        )}
+
         {/* 3-Pokemon Team EXP Cards */}
         <div className="flex flex-col gap-2.5 max-h-[60vh] overflow-y-auto pr-1">
           {teamItems.map((poke, idx) => {

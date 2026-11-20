@@ -642,8 +642,11 @@ export default function MiniBossBattlePage() {
           {activePokemon && (
             <div className="w-full sm:w-[420px] max-w-full flex flex-col gap-2 mr-2 sm:mr-6 mb-1">
               {/* Battle Message Toast */}
-              <div className="bg-black/90 border-[3px] border-black text-[#ffe272] text-xs font-black px-3 py-1.5 rounded text-center uppercase tracking-wide shadow-[3px_3px_0_#000]">
-                {battleMessage}
+              <div className="bg-black/90 border-[3px] border-black text-[#ffe272] text-xs font-black px-3 py-1.5 rounded text-center uppercase tracking-wide shadow-[3px_3px_0_#000] flex items-center justify-center gap-2">
+                {turn !== "player" && !gameOver && (
+                  <span className="inline-block w-3 h-3 border-2 border-yellow-400 border-t-transparent rounded-full animate-spin shrink-0" />
+                )}
+                <span>{battleMessage}</span>
               </div>
 
               {/* 4 Attack Buttons Grid */}
@@ -829,6 +832,14 @@ export default function MiniBossBattlePage() {
                   <span className="text-[10px] font-bold text-gray-400 uppercase block">XP</span>
                   <span className="text-sm font-black text-[#60a5fa]">+{victoryRewards.xp}</span>
                 </div>
+              </div>
+            )}
+
+            {/* Finalizing Stats Loading Indicator */}
+            {teamProgression.length === 0 && (
+              <div className="flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-bold animate-pulse mb-4">
+                <span className="inline-block w-3.5 h-3.5 border-2 border-amber-400 border-t-transparent rounded-full animate-spin shrink-0" />
+                <span>Syncing battle rewards & team XP...</span>
               </div>
             )}
 

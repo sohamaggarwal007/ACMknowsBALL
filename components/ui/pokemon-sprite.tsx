@@ -4,9 +4,7 @@ import React, { useState } from "react";
 import Image from "next/image";
 import {
   getPokemonSpriteUrl,
-  getPokemonFallbackSpriteUrl,
   getPokemonBackSpriteUrl,
-  getPokemonFallbackBackSpriteUrl,
 } from "@/lib/pokemon/sprites";
 import { getPokemonScaleFactor } from "@/lib/pokemon/heights";
 
@@ -118,21 +116,18 @@ export default function PokemonSprite({
   }
 
   const isBack = view === "back";
-  const animatedUrl = isBack
-    ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/showdown/back/${resolvedId}.gif`
-    : `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/showdown/${resolvedId}.gif`;
+  const webpUrl = isBack
+    ? `/pokemon_sprites/back/${resolvedId}.webp`
+    : `/pokemon_sprites/${resolvedId}.webp`;
+  const gifUrl = isBack
+    ? `/pokemon_sprites/back/${resolvedId}.gif`
+    : `/pokemon_sprites/${resolvedId}.gif`;
+  const pngUrl = isBack
+    ? `/pokemon_sprites/back/${resolvedId}.png`
+    : `/pokemon_sprites/${resolvedId}.png`;
 
-  const standardUrl = isBack
-    ? getPokemonBackSpriteUrl(resolvedId)
-    : isHttpUrl
-      ? (targetSource as string)
-      : getPokemonSpriteUrl(resolvedId);
-
-  const fallbackUrl = isBack
-    ? getPokemonFallbackBackSpriteUrl(resolvedId)
-    : getPokemonFallbackSpriteUrl(resolvedId);
-
-  const initialUrl = animated ? animatedUrl : standardUrl;
+  // Local Animated Resolution Order: Animated WebP (Gen 9) -> Animated GIF (Showdown) -> Animated/Static PNG (Gen 8)
+  const initialUrl = isHttpUrl ? (targetSource as string) : webpUrl;
   const [currentSrc, setCurrentSrc] = useState(initialUrl);
   const [prevUrl, setPrevUrl] = useState(initialUrl);
   const [hasError, setHasError] = useState(false);
@@ -145,10 +140,10 @@ export default function PokemonSprite({
   }
 
   const handleError = () => {
-    if (currentSrc === animatedUrl) {
-      setCurrentSrc(standardUrl);
-    } else if (currentSrc !== fallbackUrl) {
-      setCurrentSrc(fallbackUrl);
+    if (currentSrc === webpUrl) {
+      setCurrentSrc(gifUrl);
+    } else if (currentSrc === gifUrl) {
+      setCurrentSrc(pngUrl);
     } else {
       setHasError(true);
     }

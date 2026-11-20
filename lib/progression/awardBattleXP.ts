@@ -394,35 +394,42 @@ export async function awardBattleProgression(
     activeUpId: string,
     activeIdx: number
   ): Promise<PlayerProgressionResult[]> {
-    const benchResults: PlayerProgressionResult[] = [];
-    if (!Array.isArray(team) || team.length <= 1) return benchResults;
+    if (!Array.isArray(team) || team.length <= 1) return [];
 
     const seenIds = new Set<string>([activeUpId]);
+    const eligibleMembers: Array<{ member: any; index: number; memberUpId: string }> = [];
+
     for (let i = 0; i < team.length; i++) {
       const member = team[i];
       const memberUpId = await resolveUserPokemonId(userId, member);
       if (memberUpId && !seenIds.has(memberUpId)) {
         seenIds.add(memberUpId);
-        try {
-          const participated = didPokemonParticipate(member, i, activeIdx);
-          // 100% XP if participated in battle; 75% XP if stayed on bench the whole time!
-          const xpToAward = participated ? baseEarnedXP : Math.floor(baseEarnedXP * 0.75);
-
-          const res = await processPlayerProgression(
-            userId,
-            memberUpId,
-            outcome,
-            xpToAward,
-            Number(member.level ?? 1),
-            !participated
-          );
-          benchResults.push(res);
-        } catch (err) {
-          console.warn("[Progression] Bench member progression error:", err);
-        }
+        eligibleMembers.push({ member, index: i, memberUpId });
       }
     }
-    return benchResults;
+
+    const benchPromises = eligibleMembers.map(async ({ member, index, memberUpId }) => {
+      try {
+        const participated = didPokemonParticipate(member, index, activeIdx);
+        // 100% XP if participated in battle; 75% XP if stayed on bench the whole time!
+        const xpToAward = participated ? baseEarnedXP : Math.floor(baseEarnedXP * 0.75);
+
+        return await processPlayerProgression(
+          userId,
+          memberUpId,
+          outcome,
+          xpToAward,
+          Number(member.level ?? 1),
+          !participated
+        );
+      } catch (err) {
+        console.warn("[Progression] Bench member progression error:", err);
+        return null;
+      }
+    });
+
+    const results = await Promise.all(benchPromises);
+    return results.filter(Boolean) as PlayerProgressionResult[];
   }
 
   let p1Bench: PlayerProgressionResult[] = [];

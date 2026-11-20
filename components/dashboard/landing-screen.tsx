@@ -370,34 +370,8 @@ export default function LandingScreen() {
           <div className="w-24 sm:w-44 invisible pointer-events-none" />
         </header>
 
-        {/* Top Notification Stack (Battle Rejoin & Low Coins Notice) - Positioned safely below Battle Deck Header */}
-        <div className="fixed top-28 sm:top-32 left-0 right-0 z-30 flex flex-col items-center gap-2.5 px-4 pointer-events-none">
-          {/* Active Battle Rejoin Banner */}
-          {activeBattle?.active && activeBattle.roomId && (
-            <div className="w-full max-w-xl mx-auto pointer-events-auto">
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-[#7f1d1d]/95 border-[3px] border-[#ffe272] rounded-2xl p-3 sm:p-4 shadow-[0_6px_0_#450a0a,0_10px_20px_rgba(0,0,0,0.6)] animate-pulse">
-                <div className="flex items-center gap-3">
-                  <span className="text-2xl animate-bounce">⚔️</span>
-                  <div className="text-left">
-                    <h3 className="text-xs sm:text-sm font-black text-[#ffe272] uppercase tracking-wider">
-                      BATTLE IN PROGRESS!
-                    </h3>
-                    <p className="text-[11px] font-bold text-white/90">
-                      Ongoing match vs <span className="text-[#ffe272]">{activeBattle.opponentName}</span> (Bet: {activeBattle.betAmount} coins)
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => router.push(`/battle/${activeBattle.roomId}`)}
-                  className="w-full sm:w-auto px-5 py-2 bg-[#22c55e] hover:bg-[#16a34a] text-black font-black text-xs uppercase border-2 border-black rounded-xl shadow-[2px_2px_0_#000] cursor-pointer active:translate-x-0.5 active:translate-y-0.5 transition-all"
-                >
-                  REJOIN BATTLE &rarr;
-                </button>
-              </div>
-            </div>
-          )}
-
+        {/* Top Notification Stack (Low Coins Notice) - Positioned safely below Battle Deck Header */}
+        <div className="fixed top-28 sm:top-36 left-0 right-0 z-30 flex flex-col items-center gap-2.5 px-4 pointer-events-none">
           {/* Low Coins Petting Notice (< 200 coins) */}
           {!isLoading && (playerProfile?.coins ?? 0) < 200 && (
             <div className="w-full max-w-lg mx-auto pointer-events-auto">
