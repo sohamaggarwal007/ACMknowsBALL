@@ -95,8 +95,8 @@ export default function BattleDeckModal({
 
   const handleReleasePokemon = async (e: React.MouseEvent, pokeId: string) => {
     e.stopPropagation();
-    if (deck.length <= 3) {
-      setErrorMessage("You cannot release this Pokémon! You must always keep at least 3 Pokémon to fight in battles.");
+    if (deck.length <= 1) {
+      setErrorMessage("You cannot release this Pokémon! You must always keep at least 1 Pokémon to fight in battles.");
       return;
     }
 
@@ -119,8 +119,8 @@ export default function BattleDeckModal({
   };
 
   const handleSaveDeck = async () => {
-    if (selectedIds.length !== 3) {
-      setErrorMessage("Please choose exactly 3 active Pokémon for your battle deck.");
+    if (selectedIds.length < 1 || selectedIds.length > 3) {
+      setErrorMessage("Please choose between 1 and 3 active Pokémon for your battle deck.");
       return;
     }
 
@@ -170,10 +170,10 @@ export default function BattleDeckModal({
           {/* Header Info */}
           <div className="mb-3">
             <h2 className="text-xl sm:text-2xl font-black tracking-wider text-[#ffe272] uppercase drop-shadow-[2px_2px_0_#3e1d08]">
-              CHOOSE 3 BATTLE POKÉMON
+              CHOOSE UP TO 3 BATTLE POKÉMON
             </h2>
             <p className="text-xs sm:text-sm text-[#fef3c7]/80 mt-1">
-              Select 3 active Pokémon from your entire collection to place on the battle platforms.
+              Select 1 to 3 active Pokémon from your collection for battle.
             </p>
 
             <div className="mt-2 inline-flex items-center gap-3 rounded-xl bg-black/40 px-3 py-1 border border-[#fef3c7]/20 flex-wrap justify-center">
@@ -185,10 +185,10 @@ export default function BattleDeckModal({
                 ACTIVE SLOTS:{" "}
                 <span
                   className={`font-black ${
-                    selectedIds.length === 3 ? "text-[#4ade80]" : "text-[#f87171]"
+                    selectedIds.length >= 1 ? "text-[#4ade80]" : "text-[#f87171]"
                   }`}
                 >
-                  {selectedIds.length} / 3
+                  {selectedIds.length} / 3 (Max 3)
                 </span>
               </span>
             </div>
@@ -403,11 +403,11 @@ export default function BattleDeckModal({
             </button>
 
             <PixelButton
-              variant={selectedIds.length === 3 ? "green" : "locked"}
+              variant={selectedIds.length >= 1 && selectedIds.length <= 3 ? "green" : "locked"}
               size="lg"
               className="w-full sm:w-auto px-6"
               type="button"
-              disabled={selectedIds.length !== 3 || isSaving}
+              disabled={selectedIds.length < 1 || selectedIds.length > 3 || isSaving}
               onClick={handleSaveDeck}
             >
               {isSaving ? "SAVING..." : "CONFIRM BATTLE DECK"}

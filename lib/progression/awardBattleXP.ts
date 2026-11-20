@@ -267,9 +267,11 @@ export async function awardBattleProgression(
       bonuses
     );
 
-    // Calculate consistent HP update if leveled up
+    // Calculate consistent HP update & post-battle health restoration
     let newCurrentHp = Number(dbUserPoke?.current_hp ?? statsBefore.maxHp);
-    if (levelUp.leveledUp && species?.hp) {
+    if (newCurrentHp <= 0 || outcome === "LOSS") {
+      newCurrentHp = statsAfter.maxHp;
+    } else if (levelUp.leveledUp && species?.hp) {
       const hpResult = calculateUpdatedHp({
         oldBaseHp: species.hp,
         oldLevel: levelUp.previousLevel,
@@ -293,8 +295,6 @@ export async function awardBattleProgression(
 
       if (updateErr) {
         console.error(`[Progression] DB update error for ${dbUserPoke.id}:`, updateErr);
-      } else {
-        console.log(`[Progression] Successfully updated ${pokeName}: LV.${currentLevel} -> LV.${levelUp.newLevel} (XP: ${levelUp.remainingXP})`);
       }
     }
 
@@ -311,18 +311,24 @@ export async function awardBattleProgression(
     // Auto-equip unlocked moves into empty slots if < 4 moves equipped
     const autoEquipped: any[] = [];
     if (unlockedMovesResult.autoEquipMoves.length > 0 && dbUserPoke?.id) {
-      let nextSlot = unlockedMovesResult.currentEquippedMovesCount + 1;
+      const { data: curEquipped } = await supabase
+        .from("user_pokemon_moves")
+        .select("slot")
+        .eq("user_pokemon_id", dbUserPoke.id);
+      const usedSlots = new Set((curEquipped || []).map((m: any) => Number(m.slot)));
+      const emptySlots = [1, 2, 3, 4].filter((s) => !usedSlots.has(s));
+
       for (const mv of unlockedMovesResult.autoEquipMoves) {
-        if (nextSlot <= 4) {
+        if (emptySlots.length > 0) {
+          const slotToUse = emptySlots.shift()!;
           const { error: insErr } = await supabase.from("user_pokemon_moves").insert({
             user_pokemon_id: dbUserPoke.id,
             attack_id: mv.attack_id,
-            slot: nextSlot,
+            slot: slotToUse,
             current_pp: mv.pp,
           });
           if (!insErr) {
             autoEquipped.push(mv);
-            nextSlot++;
           }
         }
       }
@@ -396,35 +402,42 @@ export async function awardBattleProgression(
     activeUpId: string,
     activeIdx: number
   ): Promise<PlayerProgressionResult[]> {
-    const benchResults: PlayerProgressionResult[] = [];
-    if (!Array.isArray(team) || team.length <= 1) return benchResults;
+    if (!Array.isArray(team) || team.length <= 1) return [];
 
     const seenIds = new Set<string>([activeUpId]);
+    const eligibleMembers: Array<{ member: any; index: number; memberUpId: string }> = [];
+
     for (let i = 0; i < team.length; i++) {
       const member = team[i];
       const memberUpId = await resolveUserPokemonId(userId, member);
       if (memberUpId && !seenIds.has(memberUpId)) {
         seenIds.add(memberUpId);
-        try {
-          const participated = didPokemonParticipate(member, i, activeIdx);
-          // 100% XP if participated in battle; 75% XP if stayed on bench the whole time!
-          const xpToAward = participated ? baseEarnedXP : Math.floor(baseEarnedXP * 0.75);
-
-          const res = await processPlayerProgression(
-            userId,
-            memberUpId,
-            outcome,
-            xpToAward,
-            Number(member.level ?? 1),
-            !participated
-          );
-          benchResults.push(res);
-        } catch (err) {
-          console.warn("[Progression] Bench member progression error:", err);
-        }
+        eligibleMembers.push({ member, index: i, memberUpId });
       }
     }
-    return benchResults;
+
+    const benchPromises = eligibleMembers.map(async ({ member, index, memberUpId }) => {
+      try {
+        const participated = didPokemonParticipate(member, index, activeIdx);
+        // 100% XP if participated in battle; 75% XP if stayed on bench the whole time!
+        const xpToAward = participated ? baseEarnedXP : Math.floor(baseEarnedXP * 0.75);
+
+        return await processPlayerProgression(
+          userId,
+          memberUpId,
+          outcome,
+          xpToAward,
+          Number(member.level ?? 1),
+          !participated
+        );
+      } catch (err) {
+        console.warn("[Progression] Bench member progression error:", err);
+        return null;
+      }
+    });
+
+    const results = await Promise.all(benchPromises);
+    return results.filter(Boolean) as PlayerProgressionResult[];
   }
 
   let p1Bench: PlayerProgressionResult[] = [];

@@ -756,8 +756,8 @@ export async function updateActiveDeck(
 	userId: string,
 	activePokemonIds: string[],
 ): Promise<{ success: boolean; error?: string }> {
-	if (!Array.isArray(activePokemonIds) || activePokemonIds.length !== 3) {
-		return { success: false, error: "You must choose exactly 3 active Pokémon for your battle deck." };
+	if (!Array.isArray(activePokemonIds) || activePokemonIds.length < 1 || activePokemonIds.length > 3) {
+		return { success: false, error: "You must choose between 1 and 3 active Pokémon for your battle deck." };
 	}
 
 	// 1. Try secure atomic SECURITY DEFINER RPC first if user session client is available
@@ -799,7 +799,7 @@ export async function updateActiveDeck(
 }
 
 /**
- * Releases/retires a Pokémon from the user's deck to free up space (must retain at least 3 Pokémon).
+ * Releases/retires a Pokémon from the user's deck to free up space (must retain at least 1 Pokémon).
  */
 export async function releasePokemonFromDeck(
 	supabase: SupabaseClient,
@@ -832,10 +832,10 @@ export async function releasePokemonFromDeck(
 		return { success: false, error: "Failed to load Pokémon deck." };
 	}
 
-	if (deck.length <= 3) {
+	if (deck.length <= 1) {
 		return {
 			success: false,
-			error: "You cannot release this Pokémon! You must always keep at least 3 Pokémon to fight in battles.",
+			error: "You cannot release this Pokémon! You must always keep at least 1 Pokémon to fight in battles.",
 		};
 	}
 

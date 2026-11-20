@@ -24,8 +24,8 @@ export const POST = apiHandler(async (request: Request) => {
   const body = await parseBody<{ activeIds: string[] }>(request);
   const { activeIds } = body || {};
 
-  if (!Array.isArray(activeIds) || activeIds.length !== 3) {
-    throw new Error("You must choose exactly 3 active Pokémon for your battle deck.");
+  if (!Array.isArray(activeIds) || activeIds.length === 0 || activeIds.length > 3) {
+    throw new Error("You must choose between 1 and 3 active Pokémon for your battle deck.");
   }
 
   const result = await updateActiveDeck(adminSupabase, user.id, activeIds);

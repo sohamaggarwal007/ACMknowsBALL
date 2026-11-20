@@ -30,6 +30,8 @@ export interface ExecuteEvolutionResult {
     remainingQuantity: number;
   };
   unlockedMoves: UnlockedMove[];
+  autoEquippedMoves?: UnlockedMove[];
+  pendingMoveReplacements?: UnlockedMove[];
 }
 
 /**
@@ -212,6 +214,8 @@ export async function executeEvolution(
     .eq("user_pokemon_id", userPokemonId);
 
   const equippedAttackIds = new Set<string>((equippedMoves || []).map((m: any) => String(m.attack_id)));
+  const usedSlots = new Set<number>((equippedMoves || []).map((m: any) => Number(m.slot)));
+  const emptySlots = [1, 2, 3, 4].filter((s) => !usedSlots.has(s));
 
   const { data: evolvedAttacks } = await supabase
     .from("pokemon_attacks")
@@ -227,12 +231,17 @@ export async function executeEvolution(
         accuracy,
         pp,
         category,
-        type_id
+        type_id,
+        priority
       )
     `)
     .eq("pokemon_id", targetPokemonId)
     .eq("learn_method", "level_up")
-    .lte("unlock_level", currentLevel);
+    .lte("unlock_level", currentLevel)
+    .order("unlock_level", { ascending: true });
+
+  const { data: typesData } = await supabase.from("pokemon_types").select("id, name");
+  const typeMap = new Map<number, string>((typesData || []).map((t: any) => [Number(t.id), t.name]));
 
   const newUnlockedMoves: UnlockedMove[] = [];
   for (const atkRow of (evolvedAttacks || []) as any[]) {
@@ -246,9 +255,35 @@ export async function executeEvolution(
         accuracy: Number(a?.accuracy ?? 100),
         pp: Number(a?.pp || 20),
         category: String(a?.category || "physical"),
+        type: a?.type_id ? typeMap.get(Number(a.type_id)) || "normal" : "normal",
         unlock_level: Number(atkRow.unlock_level),
         learn_method: "level_up",
+        priority: Number((a as any)?.priority || 0),
       });
+    }
+  }
+
+  // Auto-equip into empty slots (< 4 moves)
+  const autoEquipMoves: UnlockedMove[] = [];
+  const replacementRequiredMoves: UnlockedMove[] = [];
+
+  for (const mv of newUnlockedMoves) {
+    if (emptySlots.length > 0) {
+      const slotToUse = emptySlots.shift()!;
+      const { error: insErr } = await supabase.from("user_pokemon_moves").insert({
+        user_pokemon_id: userPokemonId,
+        attack_id: mv.attack_id,
+        slot: slotToUse,
+        current_pp: mv.pp,
+      });
+      if (!insErr) {
+        autoEquipMoves.push(mv);
+        equippedAttackIds.add(mv.attack_id);
+      } else {
+        replacementRequiredMoves.push(mv);
+      }
+    } else {
+      replacementRequiredMoves.push(mv);
     }
   }
 
@@ -267,5 +302,7 @@ export async function executeEvolution(
     maxHp,
     itemConsumed: itemConsumedInfo,
     unlockedMoves: newUnlockedMoves,
+    autoEquippedMoves: autoEquipMoves,
+    pendingMoveReplacements: replacementRequiredMoves,
   };
 }

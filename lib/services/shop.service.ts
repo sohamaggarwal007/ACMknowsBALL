@@ -4,6 +4,17 @@ import { BadRequestError, NotFoundError } from "@/lib/api/errors";
 import { executeEvolution } from "@/lib/progression/executeEvolution";
 import { calculatePokemonStats, calculateUpdatedHp } from "@/lib/progression/calculatePokemonStats";
 
+export interface AvailableMove {
+  id: string;
+  name: string;
+  type: string;
+  category: string;
+  damage: number;
+  accuracy: number;
+  pp: number;
+  unlock_level: number;
+}
+
 export interface ShopPokemonItem {
   id: string;
   pokedex_id: number;
@@ -15,6 +26,8 @@ export interface ShopPokemonItem {
   speed: number;
   price: number;
   rarity: string;
+  level: number;
+  available_moves: AvailableMove[];
 }
 
 export interface ShopItemRecord {
@@ -68,6 +81,91 @@ export async function getShopPokemon(supabase: SupabaseClient): Promise<ShopPoke
     .eq("is_available", true)
     .order("price", { ascending: true });
 
+  const pokeIds = (shopPokemonRows || []).map((r: any) => r.pokemon_id).filter(Boolean);
+
+  // 3. Batch fetch evolutions to determine starting level for each pokemon
+  const { data: evoRecords } = await supabase
+    .from("pokemon_evolutions")
+    .select(`
+      to_pokemon_id,
+      from_pokemon_id,
+      conditions:evolution_conditions (
+        condition_type,
+        condition_value
+      )
+    `)
+    .in("to_pokemon_id", pokeIds);
+
+  const startingLevelMap = new Map<string, number>();
+  for (const pid of pokeIds) {
+    startingLevelMap.set(pid, 1);
+  }
+
+  if (evoRecords && evoRecords.length > 0) {
+    for (const evo of evoRecords as any[]) {
+      const toId = evo.to_pokemon_id;
+      let foundLvl: number | null = null;
+      for (const cond of (evo.conditions || []) as any[]) {
+        if (String(cond.condition_type || "").toLowerCase() === "level" && cond.condition_value) {
+          const lvl = parseInt(String(cond.condition_value), 10);
+          if (!isNaN(lvl) && lvl > 0) {
+            foundLvl = foundLvl ? Math.min(foundLvl, lvl) : lvl;
+          }
+        }
+      }
+      startingLevelMap.set(toId, foundLvl ? Math.max(1, foundLvl) : 20);
+    }
+  }
+
+  // 4. Batch fetch level_up attacks for all shop pokemon
+  const { data: attacksData } = await supabase
+    .from("pokemon_attacks")
+    .select(`
+      pokemon_id,
+      attack_id,
+      unlock_level,
+      attacks:attacks (
+        id,
+        name,
+        damage,
+        accuracy,
+        pp,
+        category,
+        type_id
+      )
+    `)
+    .in("pokemon_id", pokeIds)
+    .eq("learn_method", "level_up")
+    .order("unlock_level", { ascending: true });
+
+  const pokemonAttacksMap = new Map<string, AvailableMove[]>();
+  for (const pid of pokeIds) {
+    pokemonAttacksMap.set(pid, []);
+  }
+
+  for (const pa of (attacksData || []) as any[]) {
+    const pid = pa.pokemon_id;
+    const a = pa.attacks;
+    if (!a || !pid) continue;
+
+    const startLvl = startingLevelMap.get(pid) ?? 1;
+    if ((pa.unlock_level || 1) <= startLvl) {
+      const typeName = (typeMap.get(Number(a.type_id)) || "NORMAL").toUpperCase();
+      const existing = pokemonAttacksMap.get(pid) || [];
+      existing.push({
+        id: a.id || pa.attack_id,
+        name: a.name || "Tackle",
+        damage: Number(a.damage ?? 0),
+        accuracy: Number(a.accuracy ?? 100),
+        pp: Number(a.pp ?? 20),
+        category: a.category || "physical",
+        type: typeName,
+        unlock_level: Number(pa.unlock_level || 1),
+      });
+      pokemonAttacksMap.set(pid, existing);
+    }
+  }
+
   const result: ShopPokemonItem[] = [];
 
   for (const row of (shopPokemonRows || []) as any[]) {
@@ -84,6 +182,26 @@ export async function getShopPokemon(supabase: SupabaseClient): Promise<ShopPoke
       types.push((typeMap.get(Number(p.type2_id))!).toUpperCase());
     }
 
+    const startingLevel = startingLevelMap.get(p.id) ?? 1;
+    let moves = pokemonAttacksMap.get(p.id) || [];
+
+    // Fallback: if no moves found <= startingLevel, pick any available level_up moves
+    if (moves.length === 0) {
+      const fallback = (attacksData || [])
+        .filter((pa: any) => pa.pokemon_id === p.id && pa.attacks)
+        .map((pa: any) => ({
+          id: pa.attacks.id || pa.attack_id,
+          name: pa.attacks.name || "Tackle",
+          damage: Number(pa.attacks.damage ?? 0),
+          accuracy: Number(pa.attacks.accuracy ?? 100),
+          pp: Number(pa.attacks.pp ?? 20),
+          category: pa.attacks.category || "physical",
+          type: (typeMap.get(Number(pa.attacks.type_id)) || "NORMAL").toUpperCase(),
+          unlock_level: Number(pa.unlock_level || 1),
+        }));
+      if (fallback.length > 0) moves = fallback;
+    }
+
     result.push({
       id: p.id,
       pokedex_id: pokedexNum,
@@ -95,6 +213,8 @@ export async function getShopPokemon(supabase: SupabaseClient): Promise<ShopPoke
       speed: p.speed || 50,
       price: Number(row.price), // Actual database price
       rarity: (row.rarity || "common").toLowerCase(),
+      level: startingLevel,
+      available_moves: moves,
     });
   }
 
@@ -152,6 +272,8 @@ export async function getShopPokemon(supabase: SupabaseClient): Promise<ShopPoke
           speed: p.speed || 50,
           price,
           rarity,
+          level: 1,
+          available_moves: [],
         });
       }
     }
@@ -259,7 +381,8 @@ export async function buyShopPokemon(
   supabase: SupabaseClient,
   userId: string,
   pokemonId: string,
-  customPrice?: number
+  customPrice?: number,
+  selectedAttackIds?: string[]
 ) {
   // 1. Verify user record and coins
   const { data: userRow, error: userError } = await supabase
@@ -449,55 +572,83 @@ export async function buyShopPokemon(
     throw new Error(assignError?.message || "Failed to add Pokémon to collection");
   }
 
-  // 11. Assign initial moves (strictly natural level_up moves, NO TM moves!)
-  const { data: initialAttacks } = await supabase
-    .from("pokemon_attacks")
-    .select("attack_id, unlock_level, attacks(id, name, pp, damage)")
-    .eq("pokemon_id", pokemonId)
-    .eq("learn_method", "level_up")
-    .lte("unlock_level", startingLevel)
-    .order("unlock_level", { ascending: false })
-    .limit(4);
+  // 11. Assign initial moves (honoring user selections if provided)
+  let movesToInsert: any[] = [];
 
-  let movesToEquip = initialAttacks || [];
+  if (Array.isArray(selectedAttackIds) && selectedAttackIds.length > 0) {
+    const chosenIds = Array.from(new Set(selectedAttackIds)).slice(0, 4);
 
-  if (movesToEquip.length === 0) {
-    // Fallback: fetch any natural level_up moves available for this species
-    const { data: fallbackMoves } = await supabase
+    const { data: chosenAttacks } = await supabase
+      .from("attacks")
+      .select("id, name, pp, damage")
+      .in("id", chosenIds);
+
+    const attackMap = new Map((chosenAttacks || []).map((a: any) => [a.id, a]));
+
+    movesToInsert = chosenIds
+      .filter((id) => attackMap.has(id))
+      .map((id, idx) => ({
+        user_pokemon_id: newPoke.id,
+        attack_id: id,
+        current_pp: attackMap.get(id)?.pp ?? 20,
+        slot: idx + 1,
+      }));
+  }
+
+  // Fallback to default moves if no custom selection provided
+  if (movesToInsert.length === 0) {
+    const { data: initialAttacks } = await supabase
       .from("pokemon_attacks")
       .select("attack_id, unlock_level, attacks(id, name, pp, damage)")
       .eq("pokemon_id", pokemonId)
       .eq("learn_method", "level_up")
-      .order("unlock_level", { ascending: true })
+      .lte("unlock_level", startingLevel)
+      .order("unlock_level", { ascending: false })
       .limit(4);
-    if (fallbackMoves && fallbackMoves.length > 0) {
-      movesToEquip = fallbackMoves;
+
+    let movesToEquip = initialAttacks || [];
+
+    if (movesToEquip.length === 0) {
+      // Fallback: fetch any natural level_up moves available for this species
+      const { data: fallbackMoves } = await supabase
+        .from("pokemon_attacks")
+        .select("attack_id, unlock_level, attacks(id, name, pp, damage)")
+        .eq("pokemon_id", pokemonId)
+        .eq("learn_method", "level_up")
+        .order("unlock_level", { ascending: true })
+        .limit(4);
+      if (fallbackMoves && fallbackMoves.length > 0) {
+        movesToEquip = fallbackMoves;
+      }
+    }
+
+    // If there are still no level_up moves in DB, fallback to non-TM moves
+    if (movesToEquip.length === 0) {
+      const { data: lastResort } = await supabase
+        .from("pokemon_attacks")
+        .select("attack_id, unlock_level, attacks(id, name, pp, damage)")
+        .eq("pokemon_id", pokemonId)
+        .neq("learn_method", "tm")
+        .neq("learn_method", "machine")
+        .order("unlock_level", { ascending: true })
+        .limit(4);
+      if (lastResort) movesToEquip = lastResort;
+    }
+
+    // Sort by unlock_level ascending for slot order
+    movesToEquip.sort((a: any, b: any) => (a.unlock_level || 0) - (b.unlock_level || 0));
+
+    if (movesToEquip && movesToEquip.length > 0) {
+      movesToInsert = movesToEquip.map((item: any, idx: number) => ({
+        user_pokemon_id: newPoke.id,
+        attack_id: item.attack_id,
+        current_pp: item.attacks?.pp ?? 20,
+        slot: idx + 1,
+      }));
     }
   }
 
-  // If there are still no level_up moves in DB, fallback to non-TM moves
-  if (movesToEquip.length === 0) {
-    const { data: lastResort } = await supabase
-      .from("pokemon_attacks")
-      .select("attack_id, unlock_level, attacks(id, name, pp, damage)")
-      .eq("pokemon_id", pokemonId)
-      .neq("learn_method", "tm")
-      .neq("learn_method", "machine")
-      .order("unlock_level", { ascending: true })
-      .limit(4);
-    if (lastResort) movesToEquip = lastResort;
-  }
-
-  // Sort by unlock_level ascending for slot order
-  movesToEquip.sort((a: any, b: any) => (a.unlock_level || 0) - (b.unlock_level || 0));
-
-  if (movesToEquip && movesToEquip.length > 0) {
-    const movesToInsert = movesToEquip.map((item: any, idx: number) => ({
-      user_pokemon_id: newPoke.id,
-      attack_id: item.attack_id,
-      current_pp: item.attacks?.pp ?? 20,
-      slot: idx + 1,
-    }));
+  if (movesToInsert.length > 0) {
     await supabase.from("user_pokemon_moves").insert(movesToInsert);
   }
 
@@ -620,10 +771,11 @@ export async function processPurchase(
     type: "pokemon" | "item";
     itemId: string;
     price: number;
+    selectedAttackIds?: string[];
   }
 ) {
   if (purchase.type === "pokemon") {
-    return buyShopPokemon(supabase, userId, purchase.itemId, purchase.price);
+    return buyShopPokemon(supabase, userId, purchase.itemId, purchase.price, purchase.selectedAttackIds);
   } else {
     return buyShopItem(supabase, userId, purchase.itemId, purchase.price);
   }
@@ -987,30 +1139,9 @@ export async function getUserInventory(supabase: SupabaseClient, userId: string)
     };
   });
 
-  // 2. User Items (robust manual join to avoid PGRST200 if FK constraint is missing)
-  const { data: userItems } = await supabase
-    .from("user_items")
-    .select("id, user_id, item_id, quantity, acquired_at")
-    .eq("user_id", userId);
-
-  let formattedItems: any[] = [];
-  if (userItems && userItems.length > 0) {
-    const itemIds = [...new Set(userItems.map((ui: any) => ui.item_id).filter(Boolean))];
-    const { data: itemsMeta } = await supabase
-      .from("items")
-      .select("id, name, description, category, effect, sprite_url")
-      .in("id", itemIds);
-
-    const itemMap = new Map((itemsMeta || []).map((im: any) => [im.id, im]));
-    formattedItems = userItems.map((ui: any) => ({
-      ...ui,
-      item: itemMap.get(ui.item_id) || null,
-    }));
-  }
-
   return {
     pokemon: formattedPokemon,
-    items: formattedItems,
+    items: [],
   };
 }
 

@@ -84,6 +84,7 @@ export async function settleBattleCoins(winnerId, loserId, coinBet) {
 export async function persistBattlePokemonStats(battleState) {
   if (!supabase || !battleState) return;
   const players = [battleState.user1 || battleState.player1, battleState.user2 || battleState.player2].filter(Boolean);
+  const promises = [];
 
   for (const player of players) {
     const team = Array.isArray(player.team) ? player.team : player.poke ? [player.poke] : [];
@@ -92,28 +93,38 @@ export async function persistBattlePokemonStats(battleState) {
       if (!userPokeId) continue;
 
       const finalHp = Math.max(0, Number(poke.hp ?? poke.rem_hel ?? 0));
-      try {
-        await supabase
+      // In competitive PvP arena, after match settlement, restore fainted Pokémon HP to full so player can battle again without being blocked
+      const restoredHp = finalHp <= 0 ? Math.max(1, Number(poke.max_hp ?? poke.maxHp ?? 100)) : finalHp;
+      promises.push(
+        supabase
           .from("user_pokemon")
-          .update({ current_hp: finalHp })
-          .eq("id", userPokeId);
+          .update({ current_hp: restoredHp })
+          .eq("id", userPokeId)
+      );
 
-        if (Array.isArray(poke.moves)) {
-          for (const m of poke.moves) {
-            const slot = Number(m.slot);
-            const curPp = m.current_pp != null ? Number(m.current_pp) : null;
-            if (curPp != null && slot >= 1 && slot <= 4) {
-              await supabase
+      if (Array.isArray(poke.moves)) {
+        for (const m of poke.moves) {
+          const slot = Number(m.slot);
+          const curPp = m.current_pp != null ? Number(m.current_pp) : null;
+          if (curPp != null && slot >= 1 && slot <= 4) {
+            promises.push(
+              supabase
                 .from("user_pokemon_moves")
                 .update({ current_pp: Math.max(0, curPp) })
                 .eq("user_pokemon_id", userPokeId)
-                .eq("slot", slot);
-            }
+                .eq("slot", slot)
+            );
           }
         }
-      } catch (err) {
-        console.error(`[Persist Battle Stats Error] user_pokemon ${userPokeId}:`, err);
       }
+    }
+  }
+
+  if (promises.length > 0) {
+    try {
+      await Promise.allSettled(promises);
+    } catch (err) {
+      console.error("[Persist Battle Stats Error]:", err);
     }
   }
 }

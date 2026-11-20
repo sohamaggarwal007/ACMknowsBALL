@@ -61,7 +61,7 @@ export default function Loading({
                   ACM THAPAR
                 </span>
                 <span className="text-xs font-bold tracking-wider text-[#E6D8B5]">
-                  Project Mewtoo
+                  Project Mewtwo
                 </span>
               </div>
 

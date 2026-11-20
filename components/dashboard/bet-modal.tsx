@@ -87,7 +87,6 @@ export default function BetModal({
       betAmount: number;
       players: Array<{ userId: string; gameTag: string }>;
     }) {
-      console.log("[Match Found]:", data);
       setIsSearching(false);
       setMatchFoundData({ roomId: data.roomId, betAmount: data.betAmount });
       setStatusMessage("Match Found! Entering Arena...");

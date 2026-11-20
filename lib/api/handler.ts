@@ -141,8 +141,20 @@ export function apiHandler<TContext = unknown>(handler: RouteHandler<TContext>) 
         );
       }
 
-      console.error("[Unhandled API Error]:", err);
+      // Allow Next.js dynamic prerender signals to pass through cleanly without error logging
+      const errorObj = err as any;
+      if (
+        errorObj?.digest === "HANGING_PROMISE_REJECTION" ||
+        (typeof errorObj?.digest === "string" && errorObj.digest.includes("DYNAMIC")) ||
+        (err instanceof Error && (err.message.includes("cookies()") || err.message.includes("prerendering")))
+      ) {
+        throw err;
+      }
+
       const isDev = process.env.NODE_ENV !== "production";
+      if (isDev) {
+        console.error("[API Error]:", err instanceof Error ? err.message : err);
+      }
       const errorMessage =
         err instanceof Error ? err.message : "An unexpected internal server error occurred.";
 

@@ -94,6 +94,7 @@ export default function LandingScreen() {
   const [isShopOpen, setIsShopOpen] = useState(false);
   const [isBagOpen, setIsBagOpen] = useState(false);
   const [isPokedexOpen, setIsPokedexOpen] = useState(false);
+  const [miniBossCompleted, setMiniBossCompleted] = useState(false);
 
   const checkActiveBattle = useCallback(async () => {
     try {
@@ -107,8 +108,8 @@ export default function LandingScreen() {
           setActiveBattle(null);
         }
       }
-    } catch (err) {
-      console.warn("Check active battle error:", err);
+    } catch {
+      // Ignored to keep console clean
     }
   }, []);
 
@@ -153,8 +154,8 @@ export default function LandingScreen() {
         const newCoins = Number(data.coins ?? currentCoins + 10);
         setPlayerProfile((prev) => (prev ? { ...prev, coins: newCoins } : null));
       }
-    } catch (err) {
-      console.warn("Pet error:", err);
+    } catch {
+      // Ignored
     } finally {
       setIsPetting(false);
     }
@@ -171,8 +172,6 @@ export default function LandingScreen() {
       }
 
       if (!res.ok) {
-        const errJson = await res.json().catch(() => null);
-        console.warn("User profile fetch not ok:", res.status, errJson);
         setNeedsOnboarding(true);
         return;
       }
@@ -198,8 +197,8 @@ export default function LandingScreen() {
         }));
       }
       setNeedsOnboarding(!isComplete);
-    } catch (err) {
-      console.error("Failed to load user profile:", err);
+    } catch {
+      // Ignored
     } finally {
       setIsLoading(false);
     }
@@ -215,11 +214,8 @@ export default function LandingScreen() {
       checkActiveBattle();
     };
     window.addEventListener("focus", onFocus);
-    // Poll active battle gently (every 30s) to keep terminal quiet while maintaining sync
-    const interval = setInterval(checkActiveBattle, 30000);
     return () => {
       window.removeEventListener("focus", onFocus);
-      clearInterval(interval);
     };
   }, [checkUserStatus, checkActiveBattle]);
 
@@ -230,22 +226,29 @@ export default function LandingScreen() {
     async function fetchLeaderboard() {
       try {
         const res = await fetch("/api/leaderboard");
-        if (!res.ok) {
-          console.error("Leaderboard fetch failed with status:", res.status);
-          return;
-        }
+        if (!res.ok) return;
 
         const json = await res.json();
         if (isCancelled) return;
 
         const leaderList: LeaderEntry[] = json.data?.leaders ?? json.leaders ?? [];
         setLeaders(leaderList);
-      } catch (err) {
-        console.error("Leaderboard fetch error:", err);
+      } catch {
+        // Ignored
       }
     }
 
     fetchLeaderboard();
+
+    // Check mini-boss progress to hide button if all 3 bosses are conquered
+    fetch("/api/mini-boss/status")
+      .then((res) => res.json())
+      .then((json) => {
+        if (json?.data?.isCompleted || (json?.data?.unlockedStage != null && json.data.unlockedStage >= 4)) {
+          setMiniBossCompleted(true);
+        }
+      })
+      .catch(() => {});
 
     return () => {
       isCancelled = true;
@@ -269,18 +272,10 @@ export default function LandingScreen() {
   const displayName = playerProfile?.game_tag || "TRAINER";
   const displayCoins = playerProfile?.coins;
 
-  // Boss Battle unlocking logic (Requires 3 Pokémon with combined cumulative XP >= 30,000)
-  const MEWTWO_REQUIRED_XP = 30000;
+  // Boss & Mini Boss battle ready check (requires 1 to 3 Pokémon)
   const teamList = playerProfile?.team || [];
-  const combinedTeamXp = teamList.slice(0, 3).reduce((sum, p) => {
-    const lvl = Number(p.level || 1);
-    const cumulativeLevelXp = 50 * (lvl - 1) * lvl;
-    const currentXp = Number(p.xp || 0);
-    return sum + cumulativeLevelXp + currentXp;
-  }, 0);
-  const isDev = process.env.NODE_ENV !== "production";
-  const isTeamReady = teamList.length === 3;
-  const isBossUnlocked = isTeamReady && (combinedTeamXp >= MEWTWO_REQUIRED_XP || isDev);
+  const isTeamReady = teamList.length >= 1 && teamList.length <= 3;
+  const isBossUnlocked = isTeamReady;
 
   return (
     <main className="relative min-h-screen w-full overflow-hidden select-none bg-[url('/landing_page_background.png')] bg-cover bg-center bg-no-repeat [image-rendering:pixelated]">
@@ -351,9 +346,9 @@ export default function LandingScreen() {
             >
               BATTLE DECK ({playerProfile?.team?.length ?? 0}/3)
             </PixelButton>
-            {(playerProfile?.team?.length ?? 0) < 3 && (
+            {(playerProfile?.team?.length ?? 0) === 0 && (
               <span className="text-[10px] font-bold text-[#ffe272] bg-black/70 px-2 py-0.5 rounded-md animate-pulse border border-[#b45309]">
-                Choose 3 to Battle!
+                Choose 1-3 to Battle!
               </span>
             )}
 
@@ -386,34 +381,8 @@ export default function LandingScreen() {
           <div className="w-24 sm:w-44 invisible pointer-events-none" />
         </header>
 
-        {/* Top Notification Stack (Battle Rejoin & Low Coins Notice) - Positioned safely below Battle Deck Header */}
-        <div className="fixed top-28 sm:top-32 left-0 right-0 z-30 flex flex-col items-center gap-2.5 px-4 pointer-events-none">
-          {/* Active Battle Rejoin Banner */}
-          {activeBattle?.active && activeBattle.roomId && (
-            <div className="w-full max-w-xl mx-auto pointer-events-auto">
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-[#7f1d1d]/95 border-[3px] border-[#ffe272] rounded-2xl p-3 sm:p-4 shadow-[0_6px_0_#450a0a,0_10px_20px_rgba(0,0,0,0.6)] animate-pulse">
-                <div className="flex items-center gap-3">
-                  <span className="text-2xl animate-bounce">⚔️</span>
-                  <div className="text-left">
-                    <h3 className="text-xs sm:text-sm font-black text-[#ffe272] uppercase tracking-wider">
-                      BATTLE IN PROGRESS!
-                    </h3>
-                    <p className="text-[11px] font-bold text-white/90">
-                      Ongoing match vs <span className="text-[#ffe272]">{activeBattle.opponentName}</span> (Bet: {activeBattle.betAmount} coins)
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => router.push(`/battle/${activeBattle.roomId}`)}
-                  className="w-full sm:w-auto px-5 py-2 bg-[#22c55e] hover:bg-[#16a34a] text-black font-black text-xs uppercase border-2 border-black rounded-xl shadow-[2px_2px_0_#000] cursor-pointer active:translate-x-0.5 active:translate-y-0.5 transition-all"
-                >
-                  REJOIN BATTLE &rarr;
-                </button>
-              </div>
-            </div>
-          )}
-
+        {/* Top Notification Stack (Low Coins Notice) - Positioned safely below Battle Deck Header */}
+        <div className="fixed top-28 sm:top-36 left-0 right-0 z-30 flex flex-col items-center gap-2.5 px-4 pointer-events-none">
           {/* Low Coins Petting Notice (< 200 coins) */}
           {!isLoading && (playerProfile?.coins ?? 0) < 200 && (
             <div className="w-full max-w-lg mx-auto pointer-events-auto">
@@ -569,7 +538,7 @@ export default function LandingScreen() {
               </span>
             )}
             <PixelButton
-              variant={activeBattle?.active || (playerProfile?.team?.length ?? 0) === 3 ? "magenta" : "locked"}
+              variant={activeBattle?.active || (playerProfile?.team?.length ?? 0) >= 1 ? "magenta" : "locked"}
               size="xl"
               onClick={() => {
                 if (activeBattle?.active && activeBattle.roomId) {
@@ -577,12 +546,8 @@ export default function LandingScreen() {
                   return;
                 }
                 const teamCount = playerProfile?.team?.length ?? 0;
-                if (teamCount !== 3) {
-                  setDeckWarning(
-                    teamCount < 3
-                      ? `Select 3 active Pokémon to battle (${teamCount}/3)! Recruit more in the Shop if needed.`
-                      : "Choose exactly 3 active Pokémon in your Battle Deck before playing!"
-                  );
+                if (teamCount < 1) {
+                  setDeckWarning("Select at least 1 Pokémon in your Battle Deck before playing!");
                   setIsDeckModalOpen(true);
                   return;
                 }
@@ -594,8 +559,22 @@ export default function LandingScreen() {
             </PixelButton>
           </div>
 
-          {/* Right Control: BOSS Battle Button */}
-          <div className="flex flex-col items-center pointer-events-auto">
+          {/* Right Controls: MINI BOSS & BOSS (MEWTWO) Buttons */}
+          <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 pointer-events-auto">
+            {!miniBossCompleted && (
+              <PixelButton
+                variant="yellow"
+                size="lg"
+                onClick={() => {
+                  sfx.playTabClick();
+                  router.push("/mini_boss_battle");
+                }}
+                className="!min-w-[120px] sm:!min-w-[140px] shadow-[0_4px_0_#b45309] cursor-pointer"
+              >
+                MINI BOSS
+              </PixelButton>
+            )}
+
             <PixelButton
               variant="magenta"
               size="lg"
@@ -603,9 +582,9 @@ export default function LandingScreen() {
                 sfx.playTabClick();
                 router.push("/boss_battle");
               }}
-              className="shadow-[0_4px_0_#881337] cursor-pointer"
+              className="!min-w-[100px] sm:!min-w-[120px] shadow-[0_4px_0_#881337] cursor-pointer"
             >
-              BOSS
+              MEWTWO
             </PixelButton>
           </div>
         </footer>

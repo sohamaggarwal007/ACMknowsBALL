@@ -23,6 +23,28 @@ import EvolutionModal from "@/components/dashboard/evolution-modal";
 import MoveLearnModal from "@/components/dashboard/move-learn-modal";
 import { getRequiredXP } from "@/lib/progression/getRequiredXP";
 
+function isUserForcedToSwitch(list: any, uid: string): boolean {
+  if (!list || !uid) return false;
+  if (Array.isArray(list)) return list.includes(uid);
+  if (typeof list === "object") {
+    return Object.values(list).includes(uid) || Boolean((list as any)[uid]);
+  }
+  return false;
+}
+
+function getForcedSwitchList(list: any): string[] {
+  if (!list) return [];
+  if (Array.isArray(list)) return list.map(String);
+  if (typeof list === "object") {
+    const vals = Object.values(list);
+    if (vals.some((v) => typeof v === "string")) {
+      return vals.filter((v): v is string => typeof v === "string");
+    }
+    return Object.keys(list).filter((k) => Boolean((list as any)[k]));
+  }
+  return [];
+}
+
 export default function BattleArenaPage() {
   const params = useParams();
   const roomId = params?.roomId as string;
@@ -313,11 +335,11 @@ export default function BattleArenaPage() {
       }
 
       // Check if current user is required to pick a replacement in FORCED_SWITCH
-      const forcedList = state.forcedSwitchPlayers || [];
+      const forcedList = getForcedSwitchList(state?.forcedSwitchPlayers);
       const eventRound = Number(state.lastRoundEvents?.round || 0);
       const willAnimateRound = Boolean(state.lastRoundEvents && eventRound > lastProcessedRoundRef.current);
 
-      if (state.phase === "FORCED_SWITCH" && forcedList.includes(currentUserId) && !willAnimateRound) {
+      if (state.phase === "FORCED_SWITCH" && isUserForcedToSwitch(forcedList, currentUserId) && !willAnimateRound) {
         setIsSwitchDrawerOpen(true);
       }
 
@@ -396,7 +418,7 @@ export default function BattleArenaPage() {
 
                 queueAnimTimeout(() => {
                   setActiveMoveName(null);
-                  if (targetSide === "player" && forcedList.includes(currentUserId)) {
+                  if (targetSide === "player" && isUserForcedToSwitch(forcedList, currentUserId)) {
                     setIsSwitchDrawerOpen(true);
                   }
                 }, 1250);
@@ -460,7 +482,7 @@ export default function BattleArenaPage() {
 
                 queueAnimTimeout(() => {
                   setActiveMoveName(null);
-                  if (targetSide === "player" && forcedList.includes(currentUserId)) {
+                  if (targetSide === "player" && isUserForcedToSwitch(forcedList, currentUserId)) {
                     setIsSwitchDrawerOpen(true);
                   }
                 }, 1250);
@@ -511,7 +533,6 @@ export default function BattleArenaPage() {
     }
 
     function onPlayerReconnected(data: { userId?: string; gameTag?: string }) {
-      console.log("[Battle Event]: Player reconnected:", data);
       const name = data?.gameTag ? data.gameTag.toUpperCase() : "OPPONENT";
       setActiveMoveName(`${name} RECONNECTED!`);
       queueAnimTimeout(() => {
@@ -520,7 +541,6 @@ export default function BattleArenaPage() {
     }
 
     function onPlayerDisconnected(data: { userId?: string; deadline?: number }) {
-      console.log("[Battle Event]: Player disconnected:", data);
       setActiveMoveName("OPPONENT DISCONNECTED!");
       queueAnimTimeout(() => {
         setActiveMoveName(null);
@@ -682,7 +702,7 @@ export default function BattleArenaPage() {
     battleState.status === "FINISHED" &&
     (battleState.winner === currentUserId || battleState.winner === myUser?.id);
 
-  // Extract 3-member teams
+  // Extract battle teams (1 to 3 Pokémon)
   const myTeam: PokeStats[] =
     Array.isArray(myUser?.team) && myUser.team.length > 0
       ? myUser.team
@@ -725,7 +745,7 @@ export default function BattleArenaPage() {
 
   const isForcedSwitchPhase = battleState.phase === "FORCED_SWITCH";
   const iNeedForcedSwitch =
-    isForcedSwitchPhase && (battleState.forcedSwitchPlayers || []).includes(currentUserId);
+    isForcedSwitchPhase && isUserForcedToSwitch(battleState.forcedSwitchPlayers, currentUserId);
   const oppNeedsForcedSwitch =
     isForcedSwitchPhase && !iNeedForcedSwitch;
 
@@ -972,8 +992,20 @@ export default function BattleArenaPage() {
         <EvolutionModal
           userPokemonId={pendingEvoMember.userPokemonId}
           candidate={pendingEvoMember.evolution.candidates[0]}
-          onEvolutionComplete={(name, newSprite) => {
+          onEvolutionComplete={(name, newSprite, evoData) => {
             setShowEvolutionModal(false);
+            if (pendingEvoMember?.evolution) {
+              pendingEvoMember.evolution.candidates = [];
+            }
+            if (evoData?.pendingMoveReplacements?.length > 0) {
+              if (myProgression) {
+                myProgression.pendingMoveReplacements = [
+                  ...(myProgression.pendingMoveReplacements || []),
+                  ...evoData.pendingMoveReplacements,
+                ];
+              }
+              setShowMoveLearnModal(true);
+            }
             setBattleState((curr) => {
               if (!curr) return null;
               const copy = { ...curr };

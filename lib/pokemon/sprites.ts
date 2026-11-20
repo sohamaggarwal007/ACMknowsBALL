@@ -1,10 +1,9 @@
 /**
- * Centralized utility for Pokemon and Item sprite URLs.
- * Uses PokeAPI assets with automatic fallbacks.
+ * Centralized utility for local Pokemon sprite URLs.
+ * Fetches sprites locally from public/pokemon_sprites/ using numeric Pokedex IDs.
  */
 
-export const POKEMON_SPRITE_BASE_URL =
-  "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-ix/scarlet-violet";
+export const LOCAL_POKEMON_SPRITE_DIR = "/pokemon_sprites";
 
 export const ITEM_SPRITE_BASE_URL =
   "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/dream-world";
@@ -13,8 +12,8 @@ export const ITEM_FALLBACK_BASE_URL =
   "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items";
 
 /**
- * Normalizes an item or Pokemon name into a PokeAPI kebab-case slug.
- * e.g., "Super Potion" -> "super-potion", "poke_ball" -> "poke-ball"
+ * Normalizes an item or Pokemon name into a kebab-case slug.
+ * e.g., "Super Potion" -> "super-potion", "bulbasaur" -> "bulbasaur"
  */
 export function formatAssetSlug(name: string): string {
   return name
@@ -25,42 +24,38 @@ export function formatAssetSlug(name: string): string {
 }
 
 /**
- * Returns the Scarlet & Violet Generation IX WebP sprite for a given Pokemon ID.
- * Example: getPokemonSpriteUrl(1) -> ".../scarlet-violet/1.webp"
+ * Returns the local front sprite URL for a given Pokemon ID.
+ * Defaults to .webp (Gen 9 animated WebP).
+ * Example: getPokemonSpriteUrl(1) -> "/pokemon_sprites/1.webp"
  */
-export function getPokemonSpriteUrl(id: number | string): string {
+export function getPokemonSpriteUrl(id: number | string, ext = "webp"): string {
   if (typeof id === "string" && (id.startsWith("http://") || id.startsWith("https://") || id.startsWith("/"))) {
     return id;
   }
   const numericId = typeof id === "string" ? id.trim() : id;
-  return `${POKEMON_SPRITE_BASE_URL}/${numericId}.webp`;
+  return `${LOCAL_POKEMON_SPRITE_DIR}/${numericId}.${ext}`;
 }
 
 /**
- * Returns the Scarlet & Violet Generation IX WebP back sprite for battle screens.
- * Example: getPokemonBackSpriteUrl(208) -> ".../scarlet-violet/back/208.webp"
+ * Returns the local back sprite URL for battle screens.
+ * Defaults to .webp (Gen 9 animated WebP back).
+ * Example: getPokemonBackSpriteUrl(208) -> "/pokemon_sprites/back/208.webp"
  */
-export function getPokemonBackSpriteUrl(id: number | string): string {
+export function getPokemonBackSpriteUrl(id: number | string, ext = "webp"): string {
+  if (typeof id === "string" && (id.startsWith("http://") || id.startsWith("https://") || id.startsWith("/"))) {
+    return id;
+  }
   const numericId = typeof id === "string" ? id.trim() : id;
-  return `${POKEMON_SPRITE_BASE_URL}/back/${numericId}.webp`;
+  return `${LOCAL_POKEMON_SPRITE_DIR}/back/${numericId}.${ext}`;
 }
 
-/**
- * Fallback standard front sprite (Gen 1-7 compatible if a Gen 8 asset is missing).
- */
-export function getPokemonFallbackSpriteUrl(id: number | string): string {
-  const numericId = typeof id === "string" ? id.trim() : id;
-  return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${numericId}.png`;
-}
-
-/**
- * Fallback standard back sprite (Gen 1-7 compatible).
- * Example: getPokemonFallbackBackSpriteUrl(208) -> ".../sprites/pokemon/back/208.png"
- */
-export function getPokemonFallbackBackSpriteUrl(id: number | string): string {
-  const numericId = typeof id === "string" ? id.trim() : id;
-  return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/back/${numericId}.png`;
-}
+export const getPokemonLocalSpriteUrl = getPokemonSpriteUrl;
+export const getPokemonLocalBackSpriteUrl = getPokemonBackSpriteUrl;
+export const getPokemonFallbackSpriteUrl = getPokemonSpriteUrl;
+export const getPokemonFallbackBackSpriteUrl = getPokemonBackSpriteUrl;
+export const getPokemonGen8SpriteUrl = getPokemonSpriteUrl;
+export const getPokemonGen8BackSpriteUrl = getPokemonBackSpriteUrl;
+export const getPokemonHomeSpriteUrl = getPokemonSpriteUrl;
 
 /**
  * Returns the Dream World PNG sprite for a given item name or slug.

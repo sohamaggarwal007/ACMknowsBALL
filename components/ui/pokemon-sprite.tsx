@@ -4,9 +4,7 @@ import React, { useState } from "react";
 import Image from "next/image";
 import {
   getPokemonSpriteUrl,
-  getPokemonFallbackSpriteUrl,
   getPokemonBackSpriteUrl,
-  getPokemonFallbackBackSpriteUrl,
 } from "@/lib/pokemon/sprites";
 import { getPokemonScaleFactor } from "@/lib/pokemon/heights";
 
@@ -68,11 +66,26 @@ const POKEMON_NAME_TO_ID: Record<string, number> = {
   articuno: 144, zapdos: 145, moltres: 146,
   dratini: 147, dragonair: 148, dragonite: 149,
   mewtwo: 150, mew: 151,
-  chikorita: 152, cyndaquil: 155, totodile: 158,
+  chikorita: 152, bayleef: 153, meganium: 154,
+  cyndaquil: 155, quilava: 156, typhlosion: 157,
+  totodile: 158, croconaw: 159, feraligatr: 160,
+  pichu: 172,
+  espeon: 196, umbreon: 197,
   steelix: 208,
-  treecko: 252, torchic: 255, mudkip: 258,
-  turtwig: 387, chimchar: 390, monferno: 391, infernape: 392, piplup: 393,
-  lucario: 448,
+  treecko: 252, grovyle: 253, sceptile: 254,
+  torchic: 255, combusken: 256, blaziken: 257,
+  mudkip: 258, marshtomp: 259, swampert: 260,
+  turtwig: 387, grotle: 388, torterra: 389,
+  chimchar: 390, monferno: 391, infernape: 392,
+  piplup: 393, prinplup: 394, empoleon: 395,
+  munchlax: 446, riolu: 447, lucario: 448,
+  leafeon: 470, glaceon: 471,
+  froakie: 656, frogadier: 657, greninja: 658,
+  sylveon: 700,
+  goomy: 704, sliggoo: 705, goodra: 706,
+  grookey: 810, thwackey: 811, rillaboom: 812,
+  scorbunny: 813, raboot: 814, cinderace: 815,
+  sobble: 816, drizzile: 817, inteleon: 818,
 };
 
 export default function PokemonSprite({
@@ -118,21 +131,18 @@ export default function PokemonSprite({
   }
 
   const isBack = view === "back";
-  const animatedUrl = isBack
-    ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/showdown/back/${resolvedId}.gif`
-    : `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/showdown/${resolvedId}.gif`;
+  const webpUrl = isBack
+    ? `/pokemon_sprites/back/${resolvedId}.webp`
+    : `/pokemon_sprites/${resolvedId}.webp`;
+  const gifUrl = isBack
+    ? `/pokemon_sprites/back/${resolvedId}.gif`
+    : `/pokemon_sprites/${resolvedId}.gif`;
+  const pngUrl = isBack
+    ? `/pokemon_sprites/back/${resolvedId}.png`
+    : `/pokemon_sprites/${resolvedId}.png`;
 
-  const standardUrl = isBack
-    ? getPokemonBackSpriteUrl(resolvedId)
-    : isHttpUrl
-      ? (targetSource as string)
-      : getPokemonSpriteUrl(resolvedId);
-
-  const fallbackUrl = isBack
-    ? getPokemonFallbackBackSpriteUrl(resolvedId)
-    : getPokemonFallbackSpriteUrl(resolvedId);
-
-  const initialUrl = animated ? animatedUrl : standardUrl;
+  // Local Animated Resolution Order: Animated WebP (Gen 9) -> Animated GIF (Showdown) -> Animated/Static PNG (Gen 8)
+  const initialUrl = isHttpUrl ? (targetSource as string) : webpUrl;
   const [currentSrc, setCurrentSrc] = useState(initialUrl);
   const [prevUrl, setPrevUrl] = useState(initialUrl);
   const [hasError, setHasError] = useState(false);
@@ -145,10 +155,10 @@ export default function PokemonSprite({
   }
 
   const handleError = () => {
-    if (currentSrc === animatedUrl) {
-      setCurrentSrc(standardUrl);
-    } else if (currentSrc !== fallbackUrl) {
-      setCurrentSrc(fallbackUrl);
+    if (currentSrc === webpUrl) {
+      setCurrentSrc(gifUrl);
+    } else if (currentSrc === gifUrl) {
+      setCurrentSrc(pngUrl);
     } else {
       setHasError(true);
     }
@@ -183,7 +193,7 @@ export default function PokemonSprite({
         height: `${effectiveSize}px`,
       }}
       priority={priority}
-      unoptimized={animated}
+      unoptimized={true}
       onError={handleError}
       className={`object-contain [image-rendering:pixelated] select-none ${className}`}
     />

@@ -126,7 +126,7 @@ export default function AuthScreen() {
         {/* Title Hero Container */}
         <div className="w-full text-center pt-6 pb-4">
           <h1 className="text-4xl sm:text-6xl md:text-7xl font-black tracking-wider uppercase text-[#ffe272] drop-shadow-[0_4px_0_#3e1d08] [text-shadow:3px_3px_0_#3e1d08,6px_6px_0_#1a0c03]">
-            Project Mewtoo
+            Project Mewtwo
           </h1>
           <p className="mt-2 text-sm sm:text-base font-bold tracking-wide text-[#fef3c7] drop-shadow-[1px_1px_0_#3e1d08]">
             ACM Knows Ball • The Pokémon Battle & Trivia Arena
