@@ -93,10 +93,12 @@ export async function persistBattlePokemonStats(battleState) {
       if (!userPokeId) continue;
 
       const finalHp = Math.max(0, Number(poke.hp ?? poke.rem_hel ?? 0));
+      // In competitive PvP arena, after match settlement, restore fainted Pokémon HP to full so player can battle again without being blocked
+      const restoredHp = finalHp <= 0 ? Math.max(1, Number(poke.max_hp ?? poke.maxHp ?? 100)) : finalHp;
       promises.push(
         supabase
           .from("user_pokemon")
-          .update({ current_hp: finalHp })
+          .update({ current_hp: restoredHp })
           .eq("id", userPokeId)
       );
 

@@ -267,9 +267,11 @@ export async function awardBattleProgression(
       bonuses
     );
 
-    // Calculate consistent HP update if leveled up
+    // Calculate consistent HP update & post-battle health restoration
     let newCurrentHp = Number(dbUserPoke?.current_hp ?? statsBefore.maxHp);
-    if (levelUp.leveledUp && species?.hp) {
+    if (newCurrentHp <= 0 || outcome === "LOSS") {
+      newCurrentHp = statsAfter.maxHp;
+    } else if (levelUp.leveledUp && species?.hp) {
       const hpResult = calculateUpdatedHp({
         oldBaseHp: species.hp,
         oldLevel: levelUp.previousLevel,
@@ -309,18 +311,24 @@ export async function awardBattleProgression(
     // Auto-equip unlocked moves into empty slots if < 4 moves equipped
     const autoEquipped: any[] = [];
     if (unlockedMovesResult.autoEquipMoves.length > 0 && dbUserPoke?.id) {
-      let nextSlot = unlockedMovesResult.currentEquippedMovesCount + 1;
+      const { data: curEquipped } = await supabase
+        .from("user_pokemon_moves")
+        .select("slot")
+        .eq("user_pokemon_id", dbUserPoke.id);
+      const usedSlots = new Set((curEquipped || []).map((m: any) => Number(m.slot)));
+      const emptySlots = [1, 2, 3, 4].filter((s) => !usedSlots.has(s));
+
       for (const mv of unlockedMovesResult.autoEquipMoves) {
-        if (nextSlot <= 4) {
+        if (emptySlots.length > 0) {
+          const slotToUse = emptySlots.shift()!;
           const { error: insErr } = await supabase.from("user_pokemon_moves").insert({
             user_pokemon_id: dbUserPoke.id,
             attack_id: mv.attack_id,
-            slot: nextSlot,
+            slot: slotToUse,
             current_pp: mv.pp,
           });
           if (!insErr) {
             autoEquipped.push(mv);
-            nextSlot++;
           }
         }
       }

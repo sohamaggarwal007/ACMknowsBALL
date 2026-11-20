@@ -799,7 +799,7 @@ export async function updateActiveDeck(
 }
 
 /**
- * Releases/retires a Pokémon from the user's deck to free up space (must retain at least 3 Pokémon).
+ * Releases/retires a Pokémon from the user's deck to free up space (must retain at least 1 Pokémon).
  */
 export async function releasePokemonFromDeck(
 	supabase: SupabaseClient,
@@ -832,10 +832,10 @@ export async function releasePokemonFromDeck(
 		return { success: false, error: "Failed to load Pokémon deck." };
 	}
 
-	if (deck.length <= 3) {
+	if (deck.length <= 1) {
 		return {
 			success: false,
-			error: "You cannot release this Pokémon! You must always keep at least 3 Pokémon to fight in battles.",
+			error: "You cannot release this Pokémon! You must always keep at least 1 Pokémon to fight in battles.",
 		};
 	}
 

@@ -159,20 +159,9 @@ export async function awardBossVictoryProgression({
           bonuses
         );
 
-        // Recalculate HP if leveled up or restore if fainted
-        let newCurrentHp = Number(dbPoke.current_hp ?? statsBefore.maxHp);
-        if (newCurrentHp <= 0) {
-          newCurrentHp = statsAfter.maxHp;
-        } else if (levelUp.leveledUp && species?.hp) {
-          const hpResult = calculateUpdatedHp({
-            oldBaseHp: species.hp,
-            oldLevel: levelUp.previousLevel,
-            newBaseHp: species.hp,
-            newLevel: levelUp.newLevel,
-            currentHp: newCurrentHp,
-          });
-          newCurrentHp = hpResult.currentHp;
-        }
+        // Post-battle restoration & level-up HP calculation:
+        // Always restore participating/fainted Pokémon to full health with upgraded stats
+        const newCurrentHp = statsAfter.maxHp;
 
         // Update in user_pokemon
         await supabase
@@ -196,18 +185,24 @@ export async function awardBossVictoryProgression({
         // Auto-equip into empty slots if < 4
         const autoEquipped: any[] = [];
         if (unlockedMovesResult.autoEquipMoves.length > 0) {
-          let nextSlot = unlockedMovesResult.currentEquippedMovesCount + 1;
+          const { data: curEquipped } = await supabase
+            .from("user_pokemon_moves")
+            .select("slot")
+            .eq("user_pokemon_id", dbPoke.id);
+          const usedSlots = new Set((curEquipped || []).map((m: any) => Number(m.slot)));
+          const emptySlots = [1, 2, 3, 4].filter((s) => !usedSlots.has(s));
+
           for (const mv of unlockedMovesResult.autoEquipMoves) {
-            if (nextSlot <= 4) {
+            if (emptySlots.length > 0) {
+              const slotToUse = emptySlots.shift()!;
               const { error: insErr } = await supabase.from("user_pokemon_moves").insert({
                 user_pokemon_id: dbPoke.id,
                 attack_id: mv.attack_id,
-                slot: nextSlot,
+                slot: slotToUse,
                 current_pp: mv.pp,
               });
               if (!insErr) {
                 autoEquipped.push(mv);
-                nextSlot++;
               }
             }
           }

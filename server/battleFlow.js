@@ -201,7 +201,10 @@ export function scheduleForcedSwitchTimer(io, roomId) {
 
         const p1 = battleState.user1 || battleState.player1;
         const p2 = battleState.user2 || battleState.player2;
-        const forcedList = battleState.forcedSwitchPlayers || [];
+        const rawForced = battleState.forcedSwitchPlayers;
+        const forcedList = Array.isArray(rawForced)
+          ? rawForced
+          : (rawForced && typeof rawForced === "object" ? Object.keys(rawForced) : []);
 
         for (const uid of forcedList) {
           const player = (p1.userId || p1.id) === uid ? p1 : (p2.userId || p2.id) === uid ? p2 : null;

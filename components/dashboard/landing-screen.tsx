@@ -94,6 +94,7 @@ export default function LandingScreen() {
   const [isShopOpen, setIsShopOpen] = useState(false);
   const [isBagOpen, setIsBagOpen] = useState(false);
   const [isPokedexOpen, setIsPokedexOpen] = useState(false);
+  const [miniBossCompleted, setMiniBossCompleted] = useState(false);
 
   const checkActiveBattle = useCallback(async () => {
     try {
@@ -238,6 +239,16 @@ export default function LandingScreen() {
     }
 
     fetchLeaderboard();
+
+    // Check mini-boss progress to hide button if all 3 bosses are conquered
+    fetch("/api/mini-boss/status")
+      .then((res) => res.json())
+      .then((json) => {
+        if (json?.data?.isCompleted || (json?.data?.unlockedStage != null && json.data.unlockedStage >= 4)) {
+          setMiniBossCompleted(true);
+        }
+      })
+      .catch(() => {});
 
     return () => {
       isCancelled = true;
@@ -550,17 +561,19 @@ export default function LandingScreen() {
 
           {/* Right Controls: MINI BOSS & BOSS (MEWTWO) Buttons */}
           <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 pointer-events-auto">
-            <PixelButton
-              variant="yellow"
-              size="lg"
-              onClick={() => {
-                sfx.playTabClick();
-                router.push("/mini_boss_battle");
-              }}
-              className="!min-w-[120px] sm:!min-w-[140px] shadow-[0_4px_0_#b45309] cursor-pointer"
-            >
-              MINI BOSS
-            </PixelButton>
+            {!miniBossCompleted && (
+              <PixelButton
+                variant="yellow"
+                size="lg"
+                onClick={() => {
+                  sfx.playTabClick();
+                  router.push("/mini_boss_battle");
+                }}
+                className="!min-w-[120px] sm:!min-w-[140px] shadow-[0_4px_0_#b45309] cursor-pointer"
+              >
+                MINI BOSS
+              </PixelButton>
+            )}
 
             <PixelButton
               variant="magenta"

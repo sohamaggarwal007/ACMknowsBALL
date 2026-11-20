@@ -120,33 +120,43 @@ export const MINI_BOSSES: Record<string, MiniBossConfig> = {
   },
 };
 
+const inMemoryProgressMap = new Map<string, number>();
+
 /**
- * Gets user's current mini-boss unlocked stage (1 = Articuno, 2 = Zapdos, 3 = Moltres).
+ * Gets user's current mini-boss unlocked stage:
+ * 1 = Articuno, 2 = Zapdos, 3 = Moltres, 4 = All 3 Defeated (Completed).
  */
 export async function getMiniBossProgress(userId: string): Promise<number> {
+  let stage = inMemoryProgressMap.get(userId) || 1;
   try {
     const raw = await redis.get(`mini_boss_unlocked:${userId}`);
-    const stage = Number(raw || 1);
-    return Math.max(1, Math.min(3, isNaN(stage) ? 1 : stage));
+    if (raw) {
+      const parsed = Number(raw);
+      if (!isNaN(parsed) && parsed > stage) {
+        stage = parsed;
+      }
+    }
   } catch (err) {
     console.warn("[MiniBoss] Progress get error:", err);
-    return 1;
   }
+  stage = Math.max(1, Math.min(4, isNaN(stage) ? 1 : stage));
+  inMemoryProgressMap.set(userId, stage);
+  return stage;
 }
 
 /**
- * Unlocks the next mini-boss stage for user.
+ * Unlocks the next mini-boss stage for user (advances up to 4 when Moltres is defeated).
  */
 export async function unlockNextMiniBoss(userId: string, currentBossStage: number): Promise<number> {
+  const curUnlocked = await getMiniBossProgress(userId);
+  const nextStage = Math.max(curUnlocked, Math.min(4, currentBossStage + 1));
+  inMemoryProgressMap.set(userId, nextStage);
   try {
-    const curUnlocked = await getMiniBossProgress(userId);
-    const nextStage = Math.max(curUnlocked, Math.min(3, currentBossStage + 1));
     await redis.set(`mini_boss_unlocked:${userId}`, String(nextStage));
-    return nextStage;
   } catch (err) {
     console.warn("[MiniBoss] Progress save error:", err);
-    return currentBossStage;
   }
+  return nextStage;
 }
 
 /**
@@ -194,16 +204,18 @@ export async function initMiniBossSession({
             slot: Number(m.slot || idx + 1),
             name: (m.name || m.attacks?.name || "TACKLE").toUpperCase(),
             damage: Number(m.damage || m.attacks?.damage || 45),
+            accuracy: Number(m.accuracy || m.attacks?.accuracy || 100),
+            priority: Number(m.priority || m.attacks?.priority || 0),
             type: String(m.type || m.attacks?.type?.name || m.attacks?.type || "normal").toLowerCase(),
             category: String(m.category || m.attacks?.category || "physical").toLowerCase(),
             pp: Number(m.pp || m.attacks?.pp || 25),
             current_pp: Number(m.pp || m.attacks?.pp || 25),
           }))
         : [
-            { slot: 1, name: "TACKLE", damage: 45, type: "normal", category: "physical", pp: 35, current_pp: 35 },
-            { slot: 2, name: "SLAM", damage: 55, type: "normal", category: "physical", pp: 20, current_pp: 20 },
-            { slot: 3, name: "SWIFT", damage: 60, type: "normal", category: "special", pp: 20, current_pp: 20 },
-            { slot: 4, name: "HEADBUTT", damage: 70, type: "normal", category: "physical", pp: 15, current_pp: 15 },
+            { slot: 1, name: "TACKLE", damage: 45, accuracy: 100, priority: 0, type: "normal", category: "physical", pp: 35, current_pp: 35 },
+            { slot: 2, name: "SLAM", damage: 55, accuracy: 80, priority: 0, type: "normal", category: "physical", pp: 20, current_pp: 20 },
+            { slot: 3, name: "SWIFT", damage: 60, accuracy: 100, priority: 0, type: "normal", category: "special", pp: 20, current_pp: 20 },
+            { slot: 4, name: "HEADBUTT", damage: 70, accuracy: 100, priority: 0, type: "normal", category: "physical", pp: 15, current_pp: 15 },
           ];
 
     return {
@@ -217,7 +229,7 @@ export async function initMiniBossSession({
       special_attack: scaledStats.special_attack,
       special_defense: scaledStats.special_defense,
       speed: scaledStats.speed,
-      spriteUrl: species.sprite_url || species.id || "25",
+      spriteUrl: species.sprite_url || p.sprite_url || p.pokemon?.sprite_url || "25",
       type: String(species.type1_id ? "normal" : species.type1 || "normal").toLowerCase(),
       moves,
     };
@@ -276,7 +288,18 @@ export async function processMiniBossAttack({
   const boss = MINI_BOSSES[session.bossId] || MINI_BOSSES.articuno;
   const activePoke = session.team[session.activeIdx];
   if (!activePoke || activePoke.currentHp <= 0) {
-    return { success: false, error: "Active Pokémon has fainted." };
+    const hasAlive = session.team.some((p: any) => p.currentHp > 0);
+    if (hasAlive) {
+      return {
+        success: true,
+        needsSwitch: true,
+        bossHp: session.bossHp,
+        activeIdx: session.activeIdx,
+        activePokemonHp: 0,
+        team: session.team,
+        message: `${activePoke?.name || "Active Pokémon"} has fainted! Choose your next Pokémon!`,
+      };
+    }
   }
 
   const playerMove = activePoke.moves[moveIndex] || activePoke.moves[0];
@@ -408,9 +431,9 @@ export async function processMiniBossAttack({
       // Base 50 XP + (boss.level * 5) + proportional damage XP
       const damageDealt = Math.max(0, boss.maxHp - session.bossHp);
       const damageRatio = Math.min(1, damageDealt / boss.maxHp);
-      const participationXP = 50 + boss.level * 5;
+      const participationXP = Math.max(50, 50 + boss.level * 5);
       const damageXP = Math.floor(damageRatio * (boss.rewards.xp * 0.4));
-      const lossEarnedXP = Math.max(25, participationXP + damageXP);
+      const lossEarnedXP = Math.max(50, participationXP + damageXP);
 
       let progressionResult: any = null;
       if (supabase) {
@@ -559,13 +582,14 @@ export async function switchMiniBossPokemon({
 
         const damageDealt = Math.max(0, boss.maxHp - session.bossHp);
         const damageRatio = Math.min(1, damageDealt / boss.maxHp);
-        const participationXP = 50 + boss.level * 5;
+        const participationXP = Math.max(50, 50 + boss.level * 5);
         const damageXP = Math.floor(damageRatio * (boss.rewards.xp * 0.4));
-        const lossEarnedXP = Math.max(25, participationXP + damageXP);
+        const lossEarnedXP = Math.max(50, participationXP + damageXP);
 
+        let progressionResult: any = null;
         if (supabase) {
           try {
-            await awardBossVictoryProgression({
+            progressionResult = await awardBossVictoryProgression({
               supabase,
               userId,
               team: session.team,
@@ -586,6 +610,7 @@ export async function switchMiniBossPokemon({
           success: true,
           outcome: "DEFEAT",
           earnedXP: lossEarnedXP,
+          progression: progressionResult?.teamProgression || [],
           isForcedSwitch,
           bossMove: bossMove ? bossMove.name : null,
           bossDmg,
@@ -595,6 +620,23 @@ export async function switchMiniBossPokemon({
           team: session.team,
           switchedToName: targetPoke.name,
           message: `Your team fainted! Earned +${lossEarnedXP} Battle XP for participating.`,
+        };
+      } else {
+        await redis.setex(`mini_boss_session:${userId}`, 3600, JSON.stringify(session));
+        return {
+          success: true,
+          outcome: null,
+          needsSwitch: true,
+          isForcedSwitch: true,
+          bossMove: bossMove ? bossMove.name : null,
+          bossDmg,
+          bossHp: session.bossHp,
+          activeIdx: session.activeIdx,
+          activePokemonHp: 0,
+          team: session.team,
+          switchedToName: targetPoke.name,
+          faintedPokemonName: targetPoke.name,
+          message: `${targetPoke.name} fainted! Choose your next Pokémon!`,
         };
       }
     }

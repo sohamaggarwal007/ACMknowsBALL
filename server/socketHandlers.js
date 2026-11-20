@@ -354,7 +354,12 @@ export function setupSocket(io) {
           battleState.logs = [switchResult.log, ...(battleState.logs || [])];
 
           // Remove user from forcedSwitchPlayers
-          battleState.forcedSwitchPlayers = (battleState.forcedSwitchPlayers || []).filter((id) => id !== userId);
+          const currentForced = Array.isArray(battleState.forcedSwitchPlayers)
+            ? battleState.forcedSwitchPlayers
+            : (battleState.forcedSwitchPlayers && typeof battleState.forcedSwitchPlayers === "object"
+                ? Object.keys(battleState.forcedSwitchPlayers)
+                : []);
+          battleState.forcedSwitchPlayers = currentForced.filter((id) => id !== userId);
 
           // If all required forced switches are complete, advance to SELECTION
           if (battleState.forcedSwitchPlayers.length === 0) {

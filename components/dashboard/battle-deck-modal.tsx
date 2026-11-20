@@ -95,8 +95,8 @@ export default function BattleDeckModal({
 
   const handleReleasePokemon = async (e: React.MouseEvent, pokeId: string) => {
     e.stopPropagation();
-    if (deck.length <= 3) {
-      setErrorMessage("You cannot release this Pokémon! You must always keep at least 3 Pokémon to fight in battles.");
+    if (deck.length <= 1) {
+      setErrorMessage("You cannot release this Pokémon! You must always keep at least 1 Pokémon to fight in battles.");
       return;
     }
 
@@ -170,10 +170,10 @@ export default function BattleDeckModal({
           {/* Header Info */}
           <div className="mb-3">
             <h2 className="text-xl sm:text-2xl font-black tracking-wider text-[#ffe272] uppercase drop-shadow-[2px_2px_0_#3e1d08]">
-              CHOOSE 3 BATTLE POKÉMON
+              CHOOSE UP TO 3 BATTLE POKÉMON
             </h2>
             <p className="text-xs sm:text-sm text-[#fef3c7]/80 mt-1">
-              Select 3 active Pokémon from your entire collection to place on the battle platforms.
+              Select 1 to 3 active Pokémon from your collection for battle.
             </p>
 
             <div className="mt-2 inline-flex items-center gap-3 rounded-xl bg-black/40 px-3 py-1 border border-[#fef3c7]/20 flex-wrap justify-center">

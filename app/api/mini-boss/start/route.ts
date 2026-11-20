@@ -19,9 +19,21 @@ export const POST = apiHandler(async (request: Request) => {
 
   // Verify unlocking progression
   const unlockedStage = await getMiniBossProgress(user.id);
+  if (unlockedStage >= 4) {
+    throw new BadRequestError(
+      "You have conquered all 3 Legendary Birds! The mini-boss arena is completed."
+    );
+  }
+
+  if (targetBoss.stage < unlockedStage) {
+    throw new BadRequestError(
+      `You have already defeated ${targetBoss.name}! You cannot challenge previous mini-bosses.`
+    );
+  }
+
   if (targetBoss.stage > unlockedStage) {
     throw new BadRequestError(
-      `Defeat ${targetBoss.stage === 2 ? "Articuno" : "Zapdos"} first to unlock ${targetBoss.name}!`
+      `Defeat ${unlockedStage === 1 ? "Articuno" : "Zapdos"} first to unlock ${targetBoss.name}!`
     );
   }
 

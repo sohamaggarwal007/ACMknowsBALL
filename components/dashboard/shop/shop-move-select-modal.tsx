@@ -213,7 +213,7 @@ export default function ShopMoveSelectModal({
 
           <div className="flex-1">
             <PixelButton
-              variant={isExact4 ? "green" : "gray"}
+              variant={isExact4 ? "green" : "locked"}
               size="md"
               type="button"
               disabled={!isExact4 || isBuying}

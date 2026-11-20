@@ -7,7 +7,11 @@ import { EvolutionCandidate } from "@/lib/progression/types";
 interface EvolutionModalProps {
   userPokemonId: string;
   candidate: EvolutionCandidate;
-  onEvolutionComplete: (evolvedSpeciesName: string, newSpriteUrl: string | number) => void;
+  onEvolutionComplete: (
+    evolvedSpeciesName: string,
+    newSpriteUrl: string | number,
+    evolutionData?: any
+  ) => void;
   onDecline: () => void;
 }
 
@@ -49,7 +53,8 @@ export default function EvolutionModal({
       setTimeout(() => {
         onEvolutionComplete(
           json.data?.newSpeciesName || candidate.toPokemonName,
-          json.data?.newSpriteUrl || candidate.toSpriteUrl
+          json.data?.newSpriteUrl || candidate.toSpriteUrl,
+          json.data
         );
       }, 1600);
     } catch (err: any) {

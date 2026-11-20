@@ -13,10 +13,15 @@ export interface BattleSummaryModalProps {
   coinBet: number;
   progression?: PlayerProgressionResult | null;
   myTeam?: any[];
-  returnCountdown: number;
+  returnCountdown?: number;
   onReturnToDashboard: () => void;
   onContinueToEvolution?: () => void;
   hasPendingEvolution?: boolean;
+  title?: string;
+  subtitle?: string;
+  onNextBoss?: () => void;
+  nextBossName?: string;
+  onFightAgain?: () => void;
 }
 
 export function BattleSummaryModal({
@@ -27,10 +32,15 @@ export function BattleSummaryModal({
   coinBet,
   progression,
   myTeam = [],
-  returnCountdown,
+  returnCountdown = 0,
   onReturnToDashboard,
   onContinueToEvolution,
   hasPendingEvolution = false,
+  title,
+  subtitle,
+  onNextBoss,
+  nextBossName,
+  onFightAgain,
 }: BattleSummaryModalProps) {
   const [isAnimated, setIsAnimated] = useState(false);
 
@@ -71,7 +81,7 @@ export function BattleSummaryModal({
         pokemonName: item.pokemonName || "POKÉMON",
         spriteUrl: item.spriteUrl || item.pokemonId || 25,
         isBench: Boolean(item.isBench),
-        earnedXP: item.earnedXP || 0,
+        earnedXP: item.earnedXP || (progression as any)?.earnedXP || (isWinner ? 125 : 60),
         previousLevel: item.levelUp?.previousLevel || 1,
         newLevel: item.levelUp?.newLevel || 1,
         leveledUp: Boolean(item.levelUp?.leveledUp),
@@ -91,7 +101,7 @@ export function BattleSummaryModal({
       pokemonName: progression.pokemonName || "POKÉMON",
       spriteUrl: progression.spriteUrl || progression.pokemonId || 25,
       isBench: false,
-      earnedXP: progression.earnedXP || 0,
+      earnedXP: progression.earnedXP || (isWinner ? 125 : 60),
       previousLevel: progression.levelUp?.previousLevel || 1,
       newLevel: progression.levelUp?.newLevel || 1,
       leveledUp: Boolean(progression.levelUp?.leveledUp),
@@ -124,7 +134,7 @@ export function BattleSummaryModal({
     });
   }
 
-  const outcomeTitle = isDraw
+  const outcomeTitle = title || (isDraw
     ? "BATTLE DRAW!"
     : isWinner
     ? finishReason === "ABANDONED"
@@ -136,7 +146,7 @@ export function BattleSummaryModal({
     ? "DEFEAT! (YOU ABANDONED)"
     : finishReason === "FORFEIT"
     ? "DEFEAT! (YOU FORFEITED)"
-    : "DEFEAT! YOUR TEAM FAINTED";
+    : "DEFEAT! YOUR TEAM FAINTED");
 
   const outcomeColor = isDraw
     ? "text-[#ffe272]"
@@ -155,7 +165,7 @@ export function BattleSummaryModal({
               {outcomeTitle}
             </span>
             <span className="text-[11px] font-bold text-gray-400">
-              Battle Summary & Exp. Points
+              {subtitle || "Battle Summary & Exp. Points"}
             </span>
           </div>
 
@@ -166,7 +176,9 @@ export function BattleSummaryModal({
                 ? "NO COIN CHANGE"
                 : isWinner
                 ? `+${coinBet} COINS`
-                : `-${coinBet} COINS`}
+                : coinBet > 0
+                ? `-${coinBet} COINS`
+                : "0 COINS"}
             </span>
           </div>
         </div>
@@ -349,7 +361,28 @@ export function BattleSummaryModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="pt-2 border-t-[3px] border-black flex flex-col sm:flex-row items-center justify-end gap-2.5">
+        <div className="pt-2 border-t-[3px] border-black flex flex-col sm:flex-row items-center justify-end gap-2.5 flex-wrap">
+          {onNextBoss && (
+            <button
+              type="button"
+              onClick={onNextBoss}
+              className="w-full sm:w-auto cursor-pointer px-5 py-2.5 bg-[#22c55e] hover:bg-[#16a34a] text-black font-black text-xs uppercase border-[3px] border-black shadow-[3px_3px_0_#000] active:translate-x-0.5 active:translate-y-0.5 flex items-center justify-center gap-1.5"
+            >
+              <span>⚔️</span>
+              <span>Challenge Next: {nextBossName || "Next Boss"} →</span>
+            </button>
+          )}
+
+          {onFightAgain && (
+            <button
+              type="button"
+              onClick={onFightAgain}
+              className="w-full sm:w-auto cursor-pointer px-4 py-2.5 bg-[#f59e0b] hover:bg-[#d97706] text-black font-black text-xs uppercase border-[3px] border-black shadow-[3px_3px_0_#000] active:translate-x-0.5 active:translate-y-0.5"
+            >
+              Fight Again ⚔️
+            </button>
+          )}
+
           {(hasPendingEvolution || teamItems.some((t) => t.isEligibleToEvolve)) && onContinueToEvolution && (
             <button
               type="button"
@@ -366,7 +399,7 @@ export function BattleSummaryModal({
             onClick={onReturnToDashboard}
             className="w-full sm:w-auto cursor-pointer px-6 py-2.5 bg-[#ffe272] hover:bg-[#facc15] text-black font-black text-xs uppercase border-[3px] border-black shadow-[3px_3px_0_#000] active:translate-x-0.5 active:translate-y-0.5 active:shadow-[1px_1px_0_#000]"
           >
-            Return to Dashboard ({returnCountdown}s)
+            Return to Dashboard {returnCountdown > 0 ? `(${returnCountdown}s)` : ""}
           </button>
         </div>
 
