@@ -42,8 +42,6 @@ export function setupSocket(io) {
   const socketRoomMap = new Map();
 
   io.on("connection", (socket) => {
-    console.log(`[Socket] Client connected: ${socket.id}`);
-
     // Join Matchmaking Queue
     socket.on("join_queue", async (data) => {
       try {
@@ -155,7 +153,6 @@ export function setupSocket(io) {
         }
         socketUserData.delete(socket.id);
         socket.emit("queue_status", { status: "IDLE" });
-        console.log(`[Matchmaking] Player left queue: ${targetUserId || socket.id}`);
       } catch (err) {
         console.error("[Leave Queue Error]:", err);
       }
@@ -459,7 +456,6 @@ export function setupSocket(io) {
 
     // Handle Disconnect (Chess.com style reconnect grace period)
     socket.on("disconnect", async () => {
-      console.log(`[Socket] Client disconnected: ${socket.id}`);
       const roomInfo = socketRoomMap.get(socket.id);
       socketUserData.delete(socket.id);
       socketRoomMap.delete(socket.id);

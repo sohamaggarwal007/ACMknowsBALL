@@ -511,7 +511,6 @@ export default function BattleArenaPage() {
     }
 
     function onPlayerReconnected(data: { userId?: string; gameTag?: string }) {
-      console.log("[Battle Event]: Player reconnected:", data);
       const name = data?.gameTag ? data.gameTag.toUpperCase() : "OPPONENT";
       setActiveMoveName(`${name} RECONNECTED!`);
       queueAnimTimeout(() => {
@@ -520,7 +519,6 @@ export default function BattleArenaPage() {
     }
 
     function onPlayerDisconnected(data: { userId?: string; deadline?: number }) {
-      console.log("[Battle Event]: Player disconnected:", data);
       setActiveMoveName("OPPONENT DISCONNECTED!");
       queueAnimTimeout(() => {
         setActiveMoveName(null);

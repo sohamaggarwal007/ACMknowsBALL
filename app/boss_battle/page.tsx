@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import PokemonSprite from "@/components/ui/pokemon-sprite";
+import EvolutionModal from "@/components/dashboard/evolution-modal";
 import { getTypeBadgeStyle } from "@/components/battle/battle-helpers";
 import { io, Socket } from "socket.io-client";
 
@@ -57,53 +58,68 @@ export default function BossBattlePage() {
   const [turn, setTurn] = useState<"player" | "boss">("player");
   const [animState, setAnimState] = useState<"none" | "player-attack" | "boss-attack" | "boss-hit" | "player-hit">("none");
   const [screenShake, setScreenShake] = useState(false);
-  const [battleMessage, setBattleMessage] = useState<string>("LEGENDARY RAID: MEWTWO CHALLENGES YOU!");
+  const [battleMessage, setBattleMessage] = useState<string>("Mewtwo appeared!");
 
   // Switch Drawer State
   const [isSwitchOpen, setIsSwitchOpen] = useState(false);
   const [isForcedSwitch, setIsForcedSwitch] = useState(false);
 
-  // Modals
+  // Modals & Progression
   const [gameOver, setGameOver] = useState<"VICTORY" | "DEFEAT" | null>(null);
+  const [victoryRewards, setVictoryRewards] = useState<{
+    coins: number;
+    score: number;
+    xp: number;
+  } | null>(null);
+  const [teamProgression, setTeamProgression] = useState<any[]>([]);
+  const [pendingEvolution, setPendingEvolution] = useState<any | null>(null);
+  const [showEvolutionModal, setShowEvolutionModal] = useState<boolean>(false);
+
+  const startBattle = async () => {
+    try {
+      setLoading(true);
+      setGameOver(null);
+      setVictoryRewards(null);
+      setTeamProgression([]);
+      setPendingEvolution(null);
+      setShowEvolutionModal(false);
+
+      const res = await fetch("/api/boss/start", { method: "POST" });
+      const json = await res.json();
+
+      if (!res.ok || !json.data?.success) {
+        const err = json.error || json.data?.error || "Could not initialize boss battle.";
+        setErrorMessage(err);
+        return;
+      }
+
+      const session = json.data.session;
+      setTeam(session.team || []);
+      setActiveIdx(session.activeIdx || 0);
+      if (session.mewtwoMaxHp) setMewtwoMaxHp(session.mewtwoMaxHp);
+      if (session.mewtwoLevel) setMewtwoLevel(session.mewtwoLevel);
+      setMewtwoHp(session.mewtwoHp ?? session.mewtwoMaxHp ?? DEFAULT_MEWTWO_MAX_HP);
+      setTurn("player");
+      setAnimState("none");
+      setBattleMessage("Mewtwo appeared!");
+    } catch (err: any) {
+      setErrorMessage(err?.message || "Failed to connect to boss arena.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   // Initialize Socket.io and Load Server-Authoritative Boss State
   useEffect(() => {
     const socket = io({ path: "/socket.io" });
     socketRef.current = socket;
 
-    async function initBattle() {
-      try {
-        const res = await fetch("/api/boss/start", { method: "POST" });
-        const json = await res.json();
-
-        if (!res.ok || !json.data?.success) {
-          const err = json.error || json.data?.error || "Could not initialize boss battle.";
-          console.error("Boss init failed:", err);
-          setErrorMessage(err);
-          setLoading(false);
-          return;
-        }
-
-        const session = json.data.session;
-        setTeam(session.team || []);
-        setActiveIdx(session.activeIdx || 0);
-        if (session.mewtwoMaxHp) setMewtwoMaxHp(session.mewtwoMaxHp);
-        if (session.mewtwoLevel) setMewtwoLevel(session.mewtwoLevel);
-        setMewtwoHp(session.mewtwoHp ?? session.mewtwoMaxHp ?? DEFAULT_MEWTWO_MAX_HP);
-      } catch (err: any) {
-        console.error("Boss init error:", err);
-        setErrorMessage(err?.message || "Failed to connect to boss arena.");
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    initBattle();
+    startBattle();
 
     return () => {
       socket.disconnect();
     };
-  }, [router]);
+  }, []);
 
   const activePokemon = team[activeIdx];
 
@@ -161,9 +177,14 @@ export default function BossBattlePage() {
           setTimeout(() => {
             setGameOver("VICTORY");
             setBattleMessage("MEWTWO DEFEATED!");
-            setTimeout(() => {
-              router.push("/dashboard");
-            }, 2000);
+            if (data.rewards) setVictoryRewards(data.rewards);
+            if (data.progression) {
+              setTeamProgression(data.progression);
+              const evoCandidate = data.progression.find(
+                (p: any) => p.evolution?.isEligible && p.evolution?.candidates?.length > 0
+              );
+              if (evoCandidate) setPendingEvolution(evoCandidate);
+            }
           }, 800);
           return;
         }
@@ -192,13 +213,25 @@ export default function BossBattlePage() {
               if (data.activeIdx !== undefined) setActiveIdx(data.activeIdx);
 
               if (data.outcome === "DEFEAT") {
+                const evoCandidate = data.progression?.find(
+                  (p: any) => p.evolution?.isEligible && p.evolution?.candidates?.length > 0
+                );
+                if (evoCandidate) {
+                  setTeamProgression(data.progression);
+                  setPendingEvolution(evoCandidate);
+                  setShowEvolutionModal(true);
+                  setBattleMessage(`Team fainted! Earned +${data.earnedXP || 400} XP! Your Pokémon is evolving!`);
+                  return;
+                }
+
                 setTimeout(() => {
-                  setGameOver("DEFEAT");
-                  setBattleMessage("Your team fainted.");
+                  setAnimState("none");
+                  const earned = data.earnedXP || data.rewards?.xp || 400;
+                  setBattleMessage(`Team fainted! Earned +${earned} XP! Redirecting...`);
                   setTimeout(() => {
-                    router.push("/dashboard");
-                  }, 1500);
-                }, 700);
+                    window.location.replace("/dashboard");
+                  }, 1600);
+                }, 600);
               } else if (data.needsSwitch) {
                 setTimeout(() => {
                   setAnimState("none");
@@ -216,8 +249,7 @@ export default function BossBattlePage() {
           }
         }, 900);
       }, 500);
-    } catch (err) {
-      console.error("Attack turn error:", err);
+    } catch {
       setTurn("player");
       setAnimState("none");
     }
@@ -264,13 +296,25 @@ export default function BossBattlePage() {
             triggerFloatingNumber("player", data.bossDmg, "text-red-400");
 
             if (data.outcome === "DEFEAT") {
+              const evoCandidate = data.progression?.find(
+                (p: any) => p.evolution?.isEligible && p.evolution?.candidates?.length > 0
+              );
+              if (evoCandidate) {
+                setTeamProgression(data.progression);
+                setPendingEvolution(evoCandidate);
+                setShowEvolutionModal(true);
+                setBattleMessage(`Team fainted! Earned +${data.earnedXP || 400} XP! Your Pokémon is evolving!`);
+                return;
+              }
+
               setTimeout(() => {
-                setGameOver("DEFEAT");
-                setBattleMessage("Your team fainted.");
+                setAnimState("none");
+                const earned = data.earnedXP || data.rewards?.xp || 400;
+                setBattleMessage(`Team fainted! Earned +${earned} XP! Redirecting...`);
                 setTimeout(() => {
-                  router.push("/dashboard");
-                }, 1500);
-              }, 700);
+                  window.location.replace("/dashboard");
+                }, 1600);
+              }, 600);
             } else {
               setTimeout(() => {
                 setAnimState("none");
@@ -284,8 +328,7 @@ export default function BossBattlePage() {
         setIsForcedSwitch(false);
         setTurn("player");
       }
-    } catch (err) {
-      console.error("Switch error:", err);
+    } catch {
       setTurn("player");
       setIsForcedSwitch(false);
     }
@@ -384,7 +427,7 @@ export default function BossBattlePage() {
         <div className="bg-black/85 border-2 border-[#7e22ce] px-4 py-1.5 rounded-xl shadow-[0_4px_0_#4c1d95] flex items-center gap-2">
           <span className="w-2.5 h-2.5 rounded-full bg-[#ec4899] animate-ping" />
           <span className="text-xs sm:text-sm font-black text-[#f5d0fe] tracking-widest uppercase">
-            MEWTWO RAID BOSS
+            MEWTWO
           </span>
         </div>
 
@@ -672,23 +715,137 @@ export default function BossBattlePage() {
         </div>
       )}
 
-      {/* MINIMAL GAME OVER OVERLAY - AUTO-DIRECT */}
-      {gameOver && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 select-none">
-          <div className="bg-[#1e293b] border-[4px] border-black p-6 shadow-[6px_6px_0_#000] text-center max-w-xs w-full space-y-2 animate-bounce">
-            <h2
-              className={`text-2xl font-black uppercase tracking-wider ${gameOver === "VICTORY" ? "text-[#4ade80]" : "text-[#f87171]"
-                }`}
-            >
-              {gameOver === "VICTORY" ? "VICTORY" : "DEFEAT"}
+      {/* Victory Modal with Retry & Rewards */}
+      {gameOver === "VICTORY" && !showEvolutionModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm select-none">
+          <div className="w-full max-w-md bg-[#1e293b] border-4 border-[#ffe272] rounded-3xl p-6 text-center shadow-[0_10px_30px_rgba(0,0,0,0.9)]">
+            <span className="text-4xl block mb-2">🏆</span>
+
+            <h2 className="text-2xl font-black uppercase tracking-wider mb-2 text-[#ffe272]">
+              MEWTWO DEFEATED!
             </h2>
-            <p className="text-xs font-bold text-[#fef3c7]">
-              {gameOver === "VICTORY"
-                ? "Mewtwo defeated! Returning..."
-                : "Your team fainted. Returning..."}
+
+            <p className="text-xs font-bold text-white/90 mb-4">
+              You won the battle!
             </p>
+
+            {/* Victory Rewards Display */}
+            {victoryRewards && (
+              <div className="grid grid-cols-3 gap-2 bg-black/60 p-3 rounded-2xl border border-[#f59e0b]/50 mb-4 text-center">
+                <div>
+                  <span className="text-[10px] font-bold text-gray-400 uppercase block">SCORE</span>
+                  <span className="text-sm font-black text-[#ffe272]">+{victoryRewards.score}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold text-gray-400 uppercase block">COINS</span>
+                  <span className="text-sm font-black text-[#86efac]">+{victoryRewards.coins}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold text-gray-400 uppercase block">XP</span>
+                  <span className="text-sm font-black text-[#60a5fa]">+{victoryRewards.xp}</span>
+                </div>
+              </div>
+            )}
+
+            {/* Leveled Up Summary */}
+            {teamProgression.some((p) => p.levelUp?.leveledUp) && (
+              <div className="bg-[#14532d]/60 border border-[#22c55e] p-2.5 rounded-xl mb-4 text-xs font-black text-[#86efac]">
+                {teamProgression
+                  .filter((p) => p.levelUp?.leveledUp)
+                  .map((p) => `🌟 ${p.pokemonName} grew to LV. ${p.levelUp.newLevel}!`)
+                  .join(" • ")}
+              </div>
+            )}
+
+            {/* Learned Moves Summary */}
+            {teamProgression.some((p) => p.newMovesAutoEquipped?.length > 0) && (
+              <div className="bg-[#581c87]/60 border border-[#a855f7] p-2 rounded-xl mb-4 text-xs font-black text-[#d8b4fe]">
+                {teamProgression
+                  .flatMap((p) =>
+                    (p.newMovesAutoEquipped || []).map(
+                      (m: any) => `✨ ${p.pokemonName} learned ${m.name}!`
+                    )
+                  )
+                  .join(" • ")}
+              </div>
+            )}
+
+            {/* Evolution Alert & Action */}
+            {pendingEvolution?.evolution?.candidates?.[0] && (
+              <div className="bg-[#ec4899]/20 border-2 border-[#ec4899] p-3 rounded-2xl mb-4 text-center">
+                <span className="text-sm font-black text-[#f472b6] block mb-1">
+                  🧬 {pendingEvolution.pokemonName} CAN EVOLVE!
+                </span>
+                <p className="text-[10px] text-gray-300 mb-2">
+                  Ready to evolve into {pendingEvolution.evolution.candidates[0].toPokemonName}!
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowEvolutionModal(true)}
+                  className="w-full py-2.5 bg-[#ec4899] hover:bg-[#db2777] text-white font-black text-xs uppercase rounded-xl transition-all shadow-[0_3px_0_#9d174d] cursor-pointer flex items-center justify-center gap-2 animate-pulse"
+                >
+                  <span>🌟</span>
+                  <span>CONTINUE TO EVOLUTION</span>
+                  <span>&rarr;</span>
+                </button>
+              </div>
+            )}
+
+            {/* Action Buttons */}
+            <div className="flex flex-col gap-2 mt-4">
+              <button
+                type="button"
+                onClick={() => startBattle()}
+                className="w-full py-2.5 bg-[#f59e0b] hover:bg-[#d97706] text-black font-black text-xs uppercase rounded-xl transition-all shadow-[0_3px_0_#78350f] cursor-pointer"
+              >
+                Fight Again ⚔️
+              </button>
+
+              <button
+                type="button"
+                onClick={() => router.push("/dashboard")}
+                className="w-full py-2 bg-transparent hover:bg-white/10 text-gray-300 font-bold text-xs uppercase rounded-xl transition-all cursor-pointer"
+              >
+                ← Return to Dashboard
+              </button>
+            </div>
           </div>
         </div>
+      )}
+
+      {/* Evolution Modal Trigger on Victory */}
+      {showEvolutionModal && pendingEvolution?.evolution?.candidates?.[0] && (
+        <EvolutionModal
+          userPokemonId={pendingEvolution.userPokemonId}
+          candidate={pendingEvolution.evolution.candidates[0]}
+          onEvolutionComplete={(evolvedName, newSprite) => {
+            setShowEvolutionModal(false);
+            setTeam((prev) =>
+              prev.map((p) =>
+                p.id === pendingEvolution.userPokemonId
+                  ? {
+                      ...p,
+                      name: evolvedName.toUpperCase(),
+                      spriteUrl: newSprite || p.spriteUrl,
+                    }
+                  : p
+              )
+            );
+            setBattleMessage(`🎉 ${pendingEvolution.pokemonName} evolved into ${evolvedName}!`);
+            setPendingEvolution(null);
+            if (gameOver !== "VICTORY") {
+              setTimeout(() => {
+                window.location.replace("/dashboard");
+              }, 1600);
+            }
+          }}
+          onDecline={() => {
+            setShowEvolutionModal(false);
+            if (gameOver !== "VICTORY") {
+              window.location.replace("/dashboard");
+            }
+          }}
+        />
       )}
     </main>
   );

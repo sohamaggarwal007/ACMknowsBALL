@@ -107,8 +107,8 @@ export default function LandingScreen() {
           setActiveBattle(null);
         }
       }
-    } catch (err) {
-      console.warn("Check active battle error:", err);
+    } catch {
+      // Ignored to keep console clean
     }
   }, []);
 
@@ -153,8 +153,8 @@ export default function LandingScreen() {
         const newCoins = Number(data.coins ?? currentCoins + 10);
         setPlayerProfile((prev) => (prev ? { ...prev, coins: newCoins } : null));
       }
-    } catch (err) {
-      console.warn("Pet error:", err);
+    } catch {
+      // Ignored
     } finally {
       setIsPetting(false);
     }
@@ -171,8 +171,6 @@ export default function LandingScreen() {
       }
 
       if (!res.ok) {
-        const errJson = await res.json().catch(() => null);
-        console.warn("User profile fetch not ok:", res.status, errJson);
         setNeedsOnboarding(true);
         return;
       }
@@ -198,8 +196,8 @@ export default function LandingScreen() {
         }));
       }
       setNeedsOnboarding(!isComplete);
-    } catch (err) {
-      console.error("Failed to load user profile:", err);
+    } catch {
+      // Ignored
     } finally {
       setIsLoading(false);
     }
@@ -215,11 +213,8 @@ export default function LandingScreen() {
       checkActiveBattle();
     };
     window.addEventListener("focus", onFocus);
-    // Poll active battle gently (every 30s) to keep terminal quiet while maintaining sync
-    const interval = setInterval(checkActiveBattle, 30000);
     return () => {
       window.removeEventListener("focus", onFocus);
-      clearInterval(interval);
     };
   }, [checkUserStatus, checkActiveBattle]);
 
@@ -230,18 +225,15 @@ export default function LandingScreen() {
     async function fetchLeaderboard() {
       try {
         const res = await fetch("/api/leaderboard");
-        if (!res.ok) {
-          console.error("Leaderboard fetch failed with status:", res.status);
-          return;
-        }
+        if (!res.ok) return;
 
         const json = await res.json();
         if (isCancelled) return;
 
         const leaderList: LeaderEntry[] = json.data?.leaders ?? json.leaders ?? [];
         setLeaders(leaderList);
-      } catch (err) {
-        console.error("Leaderboard fetch error:", err);
+      } catch {
+        // Ignored
       }
     }
 
@@ -269,18 +261,10 @@ export default function LandingScreen() {
   const displayName = playerProfile?.game_tag || "TRAINER";
   const displayCoins = playerProfile?.coins;
 
-  // Boss Battle unlocking logic (Requires 3 Pokémon with combined cumulative XP >= 30,000)
-  const MEWTWO_REQUIRED_XP = 30000;
+  // Boss & Mini Boss battle ready check (requires 1 to 3 Pokémon)
   const teamList = playerProfile?.team || [];
-  const combinedTeamXp = teamList.slice(0, 3).reduce((sum, p) => {
-    const lvl = Number(p.level || 1);
-    const cumulativeLevelXp = 50 * (lvl - 1) * lvl;
-    const currentXp = Number(p.xp || 0);
-    return sum + cumulativeLevelXp + currentXp;
-  }, 0);
-  const isDev = process.env.NODE_ENV !== "production";
-  const isTeamReady = teamList.length === 3;
-  const isBossUnlocked = isTeamReady && (combinedTeamXp >= MEWTWO_REQUIRED_XP || isDev);
+  const isTeamReady = teamList.length >= 1 && teamList.length <= 3;
+  const isBossUnlocked = isTeamReady;
 
   return (
     <main className="relative min-h-screen w-full overflow-hidden select-none bg-[url('/landing_page_background.png')] bg-cover bg-center bg-no-repeat [image-rendering:pixelated]">
@@ -351,9 +335,9 @@ export default function LandingScreen() {
             >
               BATTLE DECK ({playerProfile?.team?.length ?? 0}/3)
             </PixelButton>
-            {(playerProfile?.team?.length ?? 0) < 3 && (
+            {(playerProfile?.team?.length ?? 0) === 0 && (
               <span className="text-[10px] font-bold text-[#ffe272] bg-black/70 px-2 py-0.5 rounded-md animate-pulse border border-[#b45309]">
-                Choose 3 to Battle!
+                Choose 1-3 to Battle!
               </span>
             )}
 
@@ -569,7 +553,7 @@ export default function LandingScreen() {
               </span>
             )}
             <PixelButton
-              variant={activeBattle?.active || (playerProfile?.team?.length ?? 0) === 3 ? "magenta" : "locked"}
+              variant={activeBattle?.active || (playerProfile?.team?.length ?? 0) >= 1 ? "magenta" : "locked"}
               size="xl"
               onClick={() => {
                 if (activeBattle?.active && activeBattle.roomId) {
@@ -577,12 +561,8 @@ export default function LandingScreen() {
                   return;
                 }
                 const teamCount = playerProfile?.team?.length ?? 0;
-                if (teamCount !== 3) {
-                  setDeckWarning(
-                    teamCount < 3
-                      ? `Select 3 active Pokémon to battle (${teamCount}/3)! Recruit more in the Shop if needed.`
-                      : "Choose exactly 3 active Pokémon in your Battle Deck before playing!"
-                  );
+                if (teamCount < 1) {
+                  setDeckWarning("Select at least 1 Pokémon in your Battle Deck before playing!");
                   setIsDeckModalOpen(true);
                   return;
                 }
@@ -594,8 +574,20 @@ export default function LandingScreen() {
             </PixelButton>
           </div>
 
-          {/* Right Control: BOSS Battle Button */}
-          <div className="flex flex-col items-center pointer-events-auto">
+          {/* Right Controls: MINI BOSS & BOSS (MEWTWO) Buttons */}
+          <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 pointer-events-auto">
+            <PixelButton
+              variant="yellow"
+              size="lg"
+              onClick={() => {
+                sfx.playTabClick();
+                router.push("/mini_boss_battle");
+              }}
+              className="!min-w-[120px] sm:!min-w-[140px] shadow-[0_4px_0_#b45309] cursor-pointer"
+            >
+              MINI BOSS
+            </PixelButton>
+
             <PixelButton
               variant="magenta"
               size="lg"
@@ -603,9 +595,9 @@ export default function LandingScreen() {
                 sfx.playTabClick();
                 router.push("/boss_battle");
               }}
-              className="shadow-[0_4px_0_#881337] cursor-pointer"
+              className="!min-w-[100px] sm:!min-w-[120px] shadow-[0_4px_0_#881337] cursor-pointer"
             >
-              BOSS
+              MEWTWO
             </PixelButton>
           </div>
         </footer>

@@ -3,8 +3,8 @@ import type { Metadata } from "next";
 import AuthScreen from "@/components/auth/auth-screen";
 
 export const metadata: Metadata = {
-  title: "Project Mewtoo | ACM Knows Ball",
-  description: "Sign in to Project Mewtoo - Pokémon Trivia Arena by ACM Thapar",
+  title: "Project Mewtwo | ACM Knows Ball",
+  description: "Sign in to Project Mewtwo - Pokémon Trivia Arena by ACM Thapar",
 };
 
 export default function Home() {

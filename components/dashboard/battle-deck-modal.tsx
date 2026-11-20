@@ -119,8 +119,8 @@ export default function BattleDeckModal({
   };
 
   const handleSaveDeck = async () => {
-    if (selectedIds.length !== 3) {
-      setErrorMessage("Please choose exactly 3 active Pokémon for your battle deck.");
+    if (selectedIds.length < 1 || selectedIds.length > 3) {
+      setErrorMessage("Please choose between 1 and 3 active Pokémon for your battle deck.");
       return;
     }
 
@@ -185,10 +185,10 @@ export default function BattleDeckModal({
                 ACTIVE SLOTS:{" "}
                 <span
                   className={`font-black ${
-                    selectedIds.length === 3 ? "text-[#4ade80]" : "text-[#f87171]"
+                    selectedIds.length >= 1 ? "text-[#4ade80]" : "text-[#f87171]"
                   }`}
                 >
-                  {selectedIds.length} / 3
+                  {selectedIds.length} / 3 (Max 3)
                 </span>
               </span>
             </div>
@@ -403,11 +403,11 @@ export default function BattleDeckModal({
             </button>
 
             <PixelButton
-              variant={selectedIds.length === 3 ? "green" : "locked"}
+              variant={selectedIds.length >= 1 && selectedIds.length <= 3 ? "green" : "locked"}
               size="lg"
               className="w-full sm:w-auto px-6"
               type="button"
-              disabled={selectedIds.length !== 3 || isSaving}
+              disabled={selectedIds.length < 1 || selectedIds.length > 3 || isSaving}
               onClick={handleSaveDeck}
             >
               {isSaving ? "SAVING..." : "CONFIRM BATTLE DECK"}

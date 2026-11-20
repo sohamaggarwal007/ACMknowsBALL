@@ -756,8 +756,8 @@ export async function updateActiveDeck(
 	userId: string,
 	activePokemonIds: string[],
 ): Promise<{ success: boolean; error?: string }> {
-	if (!Array.isArray(activePokemonIds) || activePokemonIds.length !== 3) {
-		return { success: false, error: "You must choose exactly 3 active Pokémon for your battle deck." };
+	if (!Array.isArray(activePokemonIds) || activePokemonIds.length < 1 || activePokemonIds.length > 3) {
+		return { success: false, error: "You must choose between 1 and 3 active Pokémon for your battle deck." };
 	}
 
 	// 1. Try secure atomic SECURITY DEFINER RPC first if user session client is available

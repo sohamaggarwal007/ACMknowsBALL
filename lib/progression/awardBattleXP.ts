@@ -293,8 +293,6 @@ export async function awardBattleProgression(
 
       if (updateErr) {
         console.error(`[Progression] DB update error for ${dbUserPoke.id}:`, updateErr);
-      } else {
-        console.log(`[Progression] Successfully updated ${pokeName}: LV.${currentLevel} -> LV.${levelUp.newLevel} (XP: ${levelUp.remainingXP})`);
       }
     }
 

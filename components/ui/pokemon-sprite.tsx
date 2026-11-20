@@ -183,7 +183,7 @@ export default function PokemonSprite({
         height: `${effectiveSize}px`,
       }}
       priority={priority}
-      unoptimized={animated}
+      unoptimized={true}
       onError={handleError}
       className={`object-contain [image-rendering:pixelated] select-none ${className}`}
     />
