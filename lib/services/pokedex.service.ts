@@ -1,5 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { cacheLife, cacheTag } from "next/cache";
 import { handlePostgresError } from "@/lib/api/errors";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+export const POKEDEX_CACHE_TAG = "pokedex";
 
 export interface PokedexAttack {
   id: string;
@@ -330,3 +334,19 @@ export async function getPokedexCatalog(supabase: SupabaseClient): Promise<Poked
   }
 }
 
+
+/**
+ * Cached Pokedex catalog. Built once with the admin client and reused across
+ * requests. Invalidate on demand with revalidateTag(POKEDEX_CACHE_TAG).
+ * Returns null when no service-role key is configured so the caller can fall
+ * back to an uncached, cookie-scoped client.
+ */
+export async function getCachedPokedexCatalog(): Promise<PokedexPokemon[] | null> {
+  "use cache";
+  cacheLife("days");
+  cacheTag(POKEDEX_CACHE_TAG);
+
+  const admin = createAdminClient();
+  if (!admin) return null;
+  return getPokedexCatalog(admin);
+}

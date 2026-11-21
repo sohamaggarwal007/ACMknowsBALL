@@ -120,7 +120,7 @@ export function BattleSummaryModal({
       teamItems.push({
         userPokemonId: poke.id || poke.user_pokemon_id || String(idx),
         pokemonName: (poke.nickname || poke.name || poke.pokemon?.name || "POKÉMON").toUpperCase(),
-        spriteUrl: poke.sprite_url || poke.pokemon?.sprite_url || poke.pokemon_id || 25,
+        spriteUrl: poke.spriteUrl || poke.sprite_url || poke.pokemon?.sprite_url || poke.pokemon_id || 25,
         isBench: idx > 0,
         earnedXP: isWinner ? (idx === 0 ? 125 : 93) : 0,
         previousLevel: lvl,

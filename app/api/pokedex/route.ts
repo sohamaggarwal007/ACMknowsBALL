@@ -1,22 +1,27 @@
 import { NextResponse } from "next/server";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { getPokedexCatalog } from "@/lib/services";
+import { getCachedPokedexCatalog, getPokedexCatalog } from "@/lib/services";
 
 export async function GET() {
   try {
-    const adminSupabase = createAdminClient();
-    const fallbackClient = adminSupabase || (await createClient());
+    const pokemon =
+      (await getCachedPokedexCatalog()) ??
+      (await getPokedexCatalog(await createClient()));
 
-    const pokemon = await getPokedexCatalog(fallbackClient);
-
-    return NextResponse.json({
-      success: true,
-      data: {
-        pokemon,
-        total: pokemon.length,
+    return NextResponse.json(
+      {
+        success: true,
+        data: {
+          pokemon,
+          total: pokemon.length,
+        },
       },
-    });
+      {
+        headers: {
+          "Cache-Control": "public, max-age=300, stale-while-revalidate=86400",
+        },
+      }
+    );
   } catch (error: any) {
     console.error("[Pokedex API Error]:", error);
     return NextResponse.json(
@@ -31,4 +36,3 @@ export async function GET() {
     );
   }
 }
-
