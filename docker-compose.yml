@@ -15,6 +15,8 @@ services:
       - REDIS_URL=redis://redis:6379
       - REDIS_HOST=redis
       - REDIS_PORT=6379
+      # Server-side Supabase calls go straight to the self-hosted gateway (infra/supabase)
+      - SUPABASE_INTERNAL_URL=http://api-gw:8000
     env_file:
       - .env.local
     volumes:
@@ -28,6 +30,7 @@ services:
         condition: service_healthy
     networks:
       - app-network
+      - supabase
 
   redis:
     image: redis:7-alpine
@@ -52,3 +55,7 @@ volumes:
 networks:
   app-network:
     driver: bridge
+  # Created by infra/supabase (compose project "supabase"); start that stack first.
+  supabase:
+    external: true
+    name: supabase_default
