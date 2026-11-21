@@ -54,9 +54,11 @@ if [ -n "$triggers" ]; then
     echo "$triggers" >&2
 fi
 
+# pg_attver column options are hosted-only internals; self-hosted Postgres rejects them.
 echo "==> Dumping public schema"
 cloud 'pg_dump "$CLOUD_DB_URL" --schema=public --schema-only' \
     | sed -e '/^CREATE SCHEMA public;$/d' -e '/^COMMENT ON SCHEMA public IS/d' \
+          -e '/^ALTER TABLE ONLY .* ALTER COLUMN .* SET (pg_attver=[0-9]*);$/d' \
     > "$OUT/public-schema.sql"
 
 echo "==> Dumping public data"
@@ -72,7 +74,7 @@ for t in users identities; do
 done
 
 echo "==> Restoring schema"
-local_psql < "$OUT/public-schema.sql"
+local_psql --single-transaction < "$OUT/public-schema.sql"
 
 echo "==> Restoring data (FK checks and triggers off during load)"
 {
